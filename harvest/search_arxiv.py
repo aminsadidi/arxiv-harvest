@@ -58,15 +58,13 @@ def main():
         except Exception as e:
             print("FAILED", key, e, flush=True); continue
         new = 0
-        with pf.open("a") as fh:
-            for p in res:
-                if p["id"] in seen:
-                    if key not in seen[p["id"]]["crystals"]: seen[p["id"]]["crystals"].append(key)
-                    continue
-                p["crystals"] = [key]; seen[p["id"]] = p; new += 1
-                fh.write(json.dumps(p) + "\n")
+        for p in res:
+            if p["id"] in seen:
+                if key not in seen[p["id"]]["crystals"]: seen[p["id"]]["crystals"].append(key)
+                continue
+            p["crystals"] = [key]; seen[p["id"]] = p; new += 1
+        # rewrite with merged crystal lists after every crystal, so a stop at any moment loses nothing
+        pf.write_text("".join(json.dumps(p) + "\n" for p in seen.values()))
         with log.open("a") as fh: fh.write(json.dumps({"key": key, "total": tot, "got": len(res), "new": new}) + "\n")
         print(key, tot, len(res), new, flush=True)
-    # rewrite with merged crystal lists
-    pf.write_text("".join(json.dumps(p) + "\n" for p in seen.values()))
 main()

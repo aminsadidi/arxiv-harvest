@@ -75,7 +75,7 @@ def append_jsonl(p, rows):
 
 
 # ---------------------------------------------------------------- search
-def stage_search(data):
+def stage_search(data, budget_s):
     st = data / "state"; st.mkdir(parents=True, exist_ok=True)
     pj = st / "papers.jsonl.gz"
     if pj.exists() and not (st / "search_work").exists(): log("search: done before"); return True
@@ -88,7 +88,16 @@ def stage_search(data):
     out = subprocess.DEVNULL if os.environ.get("QUIET_SEARCH") else None
     procs = [subprocess.Popen([sys.executable, str(ROOT / "harvest" / script), str(ROOT / "crystals.json"), str(d)], stdout=out)
              for script, d in (("search_arxiv.py", work), ("search_openalex.py", oa))]
-    for pr in procs: pr.wait()
+    stopped = False
+    while any(pr.poll() is None for pr in procs):   # stop in time so the run can save and hand over to the next one
+        if time.time() - T0 > budget_s:
+            for pr in procs:
+                if pr.poll() is None: pr.terminate()
+            for pr in procs:
+                try: pr.wait(60)
+                except subprocess.TimeoutExpired: pr.kill(); pr.wait()
+            stopped = True; break
+        time.sleep(5)
     merged = {r["id"]: r for r in read_jsonl(work / "papers.jsonl")}
     for r in read_jsonl(oa / "papers.jsonl"):
         m = merged.get(r["id"])
@@ -102,6 +111,9 @@ def stage_search(data):
     got = {r["key"] for r in read_jsonl(work / "search_log.jsonl")} | {r["key"] for r in read_jsonl(oa / "openalex_log.jsonl")}
     missing = [k for k in keys if k not in got] + [f"{k}|{t}" for k in keys for t in ("material", "device") if f"{k}|{t}" not in got]
     passes = int((work / "passes.txt").read_text()) + 1 if (work / "passes.txt").exists() else 1
+    if stopped:   # out of time: keep what was found; the next run continues the unfinished queries (not counted as a pass)
+        log(f"search: time is up, {len(rows)} candidates so far, {len(missing)} queries left; next run continues")
+        git_sync(data, f"harvest: search (partial), {len(rows)} candidates"); return False
     if missing and passes < 3:   # failed queries are retried by the next run
         (work / "passes.txt").write_text(str(passes))
         log(f"search: {len(rows)} candidates so far, {len(missing)} queries failed (pass {passes}); retry next run")
@@ -440,7 +452,7 @@ def main():
             git_sync(data, f"harvest: test {a.test}")
             print(json.dumps({"papers": len(ids), **c, "cost_usd": subq.cost(client.usage), "usage": client.usage}, indent=1))
         else:
-            if a.stage in ("all", "search") and not stage_search(data): status["remaining"] = 1
+            if a.stage in ("all", "search") and not stage_search(data, budget): status["remaining"] = 1
             client = None
             if a.stage in ("all", "screen") and not status["remaining"]:
                 client = subq.Client(); client.deadline = deadline
