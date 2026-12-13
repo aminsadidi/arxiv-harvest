@@ -370,10 +370,8 @@ def main():
         if a.test:
             out = data / "tests" / a.test
             ids = [x.strip() for x in a.ids.split(",") if x.strip()]
-            if not ids:
-                stage_search(data); client = subq.Client()
-                stage_screen(data, client, a.screen_model, a.screen_effort, budget)
-                ids = build_queue(data, lab_ids)
+            if not ids:   # default test set: 20 papers whose rows the earlier harvest already verified (to measure recall)
+                ids = [l.strip() for l in (ROOT / "harvest" / "sample20.txt").read_text().splitlines() if l.strip()]
             ids = ids[: a.limit or len(ids)]
             client = subq.Client()
             c = stage_extract(data, out, ids, client, a.extract_model, a.extract_effort, budget, not a.no_vision)

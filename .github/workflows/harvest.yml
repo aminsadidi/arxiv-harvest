@@ -10,7 +10,7 @@ on:
         options: [all, search, screen, extract, merge]
         default: all
       test:
-        description: "Test name (e.g. t20). Empty = full run. A test writes only to tests/<name>/ in the data repo."
+        description: "Test name (e.g. t20). Empty = full run. A test writes only to tests/<name>/ in the data repo; with ids empty it uses the 20 papers in harvest/sample20.txt"
         default: ""
       ids:
         description: "Test only: comma-separated arXiv ids"
