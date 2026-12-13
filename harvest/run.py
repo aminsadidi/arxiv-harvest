@@ -305,12 +305,14 @@ def stage_extract(data, out, ids, client, model, effort, budget_s, vision, flush
         except Exception as e: fail(aid, e); raise
 
     def analyze(aid, paper):
+        t0 = time.time()
         try: st, lab, mat, rej = extract_one(aid, paper, meta, client, model, effort, vision)
         except (subq.KeysExhausted, subq.Deadline): raise
         except Exception as e: fail(aid, e); raise
         write_csv(out / "results" / f"lab-{tag}.csv", lab, LABF)
         write_csv(out / "results" / f"material-{tag}.csv", mat, MATF)
         write_csv(out / "results" / f"rejected-{tag}.csv", rej, REJF)
+        st["seconds"] = round(time.time() - t0)
         append_jsonl(out / "state" / "done.jsonl", [st])
         with LOCK:
             counts["papers"] += 1; counts["lab"] += len(lab); counts["material"] += len(mat); counts["rejected"] += len(rej)

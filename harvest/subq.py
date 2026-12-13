@@ -43,6 +43,7 @@ class Client:
         if not self.keys: raise KeysExhausted("no SUBQ_KEY_* secret is set")
         self.dead = set(); self.lock = threading.Lock()
         self.slots = {n: threading.Semaphore(per_key) for n, _ in self.keys}
+        self.timeout = 600     # seconds one request may wait for an answer
         self.deadline = None   # epoch seconds; requests are not started (or retried) after it
         self.usage = {}   # model -> {"calls", "prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens"}
         print(f"SubQ: {len(self.keys)} key(s) found: {', '.join(n for n, _ in self.keys)}", flush=True)
@@ -79,7 +80,7 @@ class Client:
         body = {"model": model, "messages": messages, "max_tokens": max_tokens}
         if effort: body["reasoning_effort"] = effort
         if json_mode: body["response_format"] = {"type": "json_object"}
-        last = None
+        last = None; timeouts = 0
         for attempt in range(tries):
             left = (self.deadline - time.time()) if self.deadline else 900
             if left < 30: raise Deadline("run time budget over")
@@ -87,7 +88,7 @@ class Client:
             try:
                 req = urllib.request.Request(URL, data=json.dumps(body).encode(), method="POST",
                                              headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=min(900, left)) as r:
+                with urllib.request.urlopen(req, timeout=min(self.timeout, left)) as r:
                     d = json.load(r)
                 self._count(model, d.get("usage") or {})
                 ch = (d.get("choices") or [{}])[0]
@@ -104,7 +105,10 @@ class Client:
                 if e.code == 400: raise RuntimeError(last)
                 time.sleep(min(120, 2 ** attempt + random.random() * 3))   # 429, 5xx
             except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as e:
-                last = type(e).__name__; time.sleep(min(60, 2 ** attempt + random.random() * 3))
+                last = type(e).__name__
+                if isinstance(e, TimeoutError) or "timed out" in str(e): timeouts += 1
+                if timeouts >= 3: break   # this request hangs every time: give up on it (the paper is retried in a later run)
+                time.sleep(min(60, 2 ** attempt + random.random() * 3))
             finally:
                 self.slots[name].release()
         raise RuntimeError(f"SubQ call failed after {tries} tries: {last}")
