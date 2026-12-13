@@ -3,7 +3,7 @@ LaTeX source), the value must be a number in the quote (or its mantissa with the
 the quantity must be known and the number physical. New: a row read from a page IMAGE (garbled table, no LaTeX) is kept only
 when its value is also a number in that page's PDF text; it gets page_checked=image and the flag image_table.
 """
-import math, re, unicodedata
+import re, unicodedata
 LABQ = {"pm_temperature", "temperature_fwhm", "spectral_fwhm", "tuning_slope", "pm_angle", "angular_fwhm", "ncpm_wavelength", "walkoff_angle",
         "period_measured", "conversion_efficiency", "normalized_efficiency", "opo_threshold", "pair_rate", "spectral_purity", "gvm"}
 MATP = {"refractive_index", "group_index", "birefringence", "sellmeier_coeff", "thermo_optic_coeff", "thermo_optic_fit_coeff", "d_coefficient", "chi2",
@@ -29,15 +29,19 @@ def nums(t):
         except ValueError: pass
     return out
 def has(ns, v, rel=1e-9):
-    return any(abs(x - v) <= rel * max(1.0, abs(v)) + 1e-12 for x in ns) or any(abs(abs(x) - abs(v)) <= 1e-12 + rel * abs(v) for x in ns)
+    """v (sign included) is one of the numbers ns."""
+    return any(abs(x - v) <= rel * max(1.0, abs(v)) + 1e-12 for x in ns)
+# mantissa x 10^exp written out: "3.2 x 10^-6", "3.2×10−6", LaTeX "3.2\times10^{-6}" (after norm and brace removal)
+SCI = re.compile(r"(?<![\w.])(-?\d+(?:[.,]\d+)?)\s*(?:×|x|\*|·)\s*10\s*\^?\s*([-+]?)\s*(\d{1,3})(?!\d)")
 def value_in_quote(v, q):
-    ns = nums(q)
-    if has(ns, v): return True
+    if has(nums(q), v): return True
     if v == 0: return False
-    k = math.floor(math.log10(abs(v)))
-    for e in range(k - 3, k + 4):  # mantissa x 10^e with the exponent printed
-        m = v / 10 ** e
-        if has(ns, round(m, 10), 1e-6) and (has(ns, e) or has(ns, -abs(e))): return True
+    t = re.sub(r"\\(?:times|cdot)", "×", q)
+    t = norm(t).replace("{", " ").replace("}", " ").replace("$", " ").replace("~", " ")
+    for m in SCI.finditer(t):
+        man, sg, e = float(m.group(1).replace(",", ".")), m.group(2), int(m.group(3))
+        exps = [-e] if sg == "-" else [e] if sg == "+" else [e, -e]   # a lost superscript minus leaves no sign
+        if any(abs(man * 10 ** x - v) <= 1e-6 * abs(v) for x in exps): return True
     return False
 def f(x):
     x = (x or "").strip()

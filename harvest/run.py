@@ -1,4 +1,4 @@
-"""Whole harvest, resumable. Every state file lives in DATA (a checkout of the PRIVATE data repo); nothing private is printed.
+"""Whole harvest, resumable. Every state file lives in DATA (a checkout of the harvest-data branch); logs print counts only.
 
     python -m harvest.run --data DIR [--stage all|search|screen|extract|merge] [--budget-min 320]
                           [--ids 2101.00001,...] [--limit N] [--test NAME]
@@ -38,7 +38,7 @@ def log(*a): print(f"[{(time.time() - T0) / 60:6.1f} min]", *a, flush=True)
 
 
 def git_sync(data, msg):
-    """Commit and push DATA (private repo). Retries with rebase. Messages carry counts only."""
+    """Commit and push DATA (the data branch). Retries with rebase. Messages carry counts only."""
     if subprocess.run(["git", "-C", str(data), "rev-parse", "--show-toplevel"], capture_output=True).returncode: return
     br = os.environ.get("DATA_BRANCH", "main")
     g = lambda *a: subprocess.run(["git", "-C", str(data), *a], capture_output=True, text=True)
@@ -67,7 +67,7 @@ def append_jsonl(p, rows):
 def stage_search(data):
     st = data / "state"; st.mkdir(parents=True, exist_ok=True)
     pj = st / "papers.jsonl.gz"
-    if pj.exists() and not (st / "search_work").exists(): log("search: done before"); return
+    if pj.exists() and not (st / "search_work").exists(): log("search: done before"); return True
     work = st / "search_work"; work.mkdir(exist_ok=True)
     if pj.exists() and not (work / "papers.jsonl").exists():
         (work / "papers.jsonl").write_bytes(gzip.decompress(pj.read_bytes()))
@@ -78,16 +78,27 @@ def stage_search(data):
     rows = read_jsonl(work / "papers.jsonl")
     with gzip.open(pj, "wt", encoding="utf-8") as fh:
         for r in rows: fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    keys = list(json.load(open(ROOT / "crystals.json")))
+    got = {r["key"] for r in read_jsonl(work / "search_log.jsonl")} | {r["key"] for r in read_jsonl(work / "openalex_log.jsonl")}
+    missing = [k for k in keys if k not in got] + [f"{k}|{t}" for k in keys for t in ("material", "device") if f"{k}|{t}" not in got]
+    passes = int((work / "passes.txt").read_text()) + 1 if (work / "passes.txt").exists() else 1
+    if missing and passes < 3:   # failed queries are retried by the next run
+        (work / "passes.txt").write_text(str(passes))
+        log(f"search: {len(rows)} candidates so far, {len(missing)} queries failed (pass {passes}); retry next run")
+        git_sync(data, f"harvest: search pass {passes}, {len(rows)} candidates"); return False
     for f in work.iterdir(): f.unlink()
     work.rmdir()
-    log(f"search: {len(rows)} candidate papers"); git_sync(data, f"harvest: search, {len(rows)} candidates")
+    log(f"search: {len(rows)} candidate papers ({len(missing)} queries failed 3 times)"); git_sync(data, f"harvest: search, {len(rows)} candidates")
+    return True
 
 
 # ---------------------------------------------------------------- screen
 def stage_screen(data, client, model, effort, budget_s, batch=20):
     meta = read_jsonl(data / "state" / "papers.jsonl.gz")
-    sf = data / "state" / "screen.jsonl"
-    done = {r["id"] for r in read_jsonl(sf)}
+    sf = data / "state" / "screen.jsonl"; mf = data / "state" / "screen_miss.jsonl"
+    miss = {}
+    for r in read_jsonl(mf): miss[r["id"]] = miss.get(r["id"], 0) + 1
+    done = {r["id"] for r in read_jsonl(sf)} | {i for i, n in miss.items() if n >= 2}
     todo = [p for p in meta if p["id"] not in done and (p.get("abstract") or p.get("title"))]
     log(f"screen: {len(done)} done, {len(todo)} to do")
     batches = [todo[i:i + batch] for i in range(0, len(todo), batch)]
@@ -96,12 +107,18 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
     def one(b):
         if time.time() - T0 > budget_s: return 0
         items = "\n\n".join(f"id: {p['id']}\ntitle: {p.get('title','')}\nabstract: {(p.get('abstract') or '')[:2500]}" for p in b)
-        txt, _ = client.chat(model, [{"role": "system", "content": SCREEN_PROMPT}, {"role": "user", "content": items}], max_tokens=4000, effort=effort)
-        res = (subq.parse_json(txt) or {}).get("results") or []
         ids = {p["id"] for p in b}
+        try:
+            txt, _ = client.chat(model, [{"role": "system", "content": SCREEN_PROMPT}, {"role": "user", "content": items}], max_tokens=4000, effort=effort)
+        except (subq.KeysExhausted, subq.Deadline): raise
+        except Exception:
+            append_jsonl(mf, [{"id": i} for i in ids]); raise
+        res = (subq.parse_json(txt) or {}).get("results") or []
+        if not isinstance(res, list): res = []
         out = [{"id": str(r.get("id", "")).strip(), "label": str(r.get("label", "")).strip()[:1].upper(), "crystals": str(r.get("crystals", ""))[:300]}
                for r in res if isinstance(r, dict) and str(r.get("id", "")).strip() in ids]
         append_jsonl(sf, out)
+        append_jsonl(mf, [{"id": i} for i in ids - {r["id"] for r in out}])
         with LOCK:
             n[0] += 1
             if n[0] % 100 == 0: log(f"screen: {n[0]}/{len(batches)} batches"); git_sync(data, "harvest: screen progress")
@@ -111,12 +128,16 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
         for fu in cf.as_completed(futs):
             try: fu.result()
             except subq.KeysExhausted: raise
+            except subq.Deadline: pass
             except Exception as e: log("screen batch error:", type(e).__name__)
     rows = read_jsonl(sf)
     lab = {}
     for r in rows: lab[r["label"]] = lab.get(r["label"], 0) + 1
     log(f"screen: labels {lab}"); git_sync(data, f"harvest: screen {len(rows)} papers")
-    return len({r['id'] for r in rows}) >= len([p for p in meta if p.get("abstract") or p.get("title")])
+    miss = {}
+    for r in read_jsonl(mf): miss[r["id"]] = miss.get(r["id"], 0) + 1
+    done = {r["id"] for r in rows} | {i for i, n in miss.items() if n >= 2}
+    return all(p["id"] in done for p in meta if p.get("abstract") or p.get("title"))
 
 
 # ---------------------------------------------------------------- queue
@@ -259,7 +280,7 @@ def stage_extract(data, out, ids, client, model, effort, budget_s, vision, flush
 
     def run(aid):
         try: st, lab, mat, rej = extract_one(aid, meta, client, limiter, model, effort, vision)
-        except subq.KeysExhausted: raise
+        except (subq.KeysExhausted, subq.Deadline): raise
         except Exception as e:
             append_jsonl(out / "state" / "done.jsonl", [{"id": aid, "status": "error", "error": type(e).__name__}]); raise
         write_csv(out / "results" / f"lab-{tag}.csv", lab, LABF)
@@ -286,6 +307,8 @@ def stage_extract(data, out, ids, client, model, effort, budget_s, vision, flush
                 try: fu.result()
                 except subq.KeysExhausted:
                     stop.set(); log("extract: all SubQ keys are out of credit/quota; stopping")
+                except subq.Deadline:
+                    stop.set()
                 except Exception as e:
                     counts["errors"] += 1; log("extract error:", type(e).__name__, str(e)[:80])
     save_usage(out, client)
@@ -352,8 +375,8 @@ def repo_lab(rag_lab_dir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True, help="folder inside the private repo checkout, e.g. RAGDATA/data/arxiv-harvest")
-    ap.add_argument("--rag-lab", default="", help="the private repo's data/rag-optics/lab folder (dedupe)")
+    ap.add_argument("--data", required=True, help="folder inside the data-branch checkout, e.g. datarepo/harvest")
+    ap.add_argument("--rag-lab", default="", help="folder of earlier lab CSVs to dedupe against (optional)")
     ap.add_argument("--stage", default="all")
     ap.add_argument("--budget-min", type=float, default=320)
     ap.add_argument("--ids", default=""); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--test", default="")
@@ -366,6 +389,7 @@ def main():
     data = Path(a.data); data.mkdir(parents=True, exist_ok=True); budget = a.budget_min * 60
     status = {"remaining": 0, "stage": a.stage, "keys_exhausted": False}
     lab_ids, lab_rows = repo_lab(a.rag_lab)
+    deadline = T0 + budget + 15 * 60   # requests still running at the budget may finish within 15 min; then the run saves
     try:
         if a.test:
             out = data / "tests" / a.test
@@ -373,19 +397,19 @@ def main():
             if not ids:   # default test set: 20 papers whose rows the earlier harvest already verified (to measure recall)
                 ids = [l.strip() for l in (ROOT / "harvest" / "sample20.txt").read_text().splitlines() if l.strip()]
             ids = ids[: a.limit or len(ids)]
-            client = subq.Client()
+            client = subq.Client(); client.deadline = deadline
             c = stage_extract(data, out, ids, client, a.extract_model, a.extract_effort, budget, not a.no_vision)
             (out / "state" / "test_summary.json").write_text(json.dumps({"papers": len(ids), **c, "cost_usd": subq.cost(client.usage), "usage": client.usage}, indent=1))
             git_sync(data, f"harvest: test {a.test}")
             print(json.dumps({"papers": len(ids), **c, "cost_usd": subq.cost(client.usage), "usage": client.usage}, indent=1))
         else:
-            if a.stage in ("all", "search"): stage_search(data)
+            if a.stage in ("all", "search") and not stage_search(data): status["remaining"] = 1
             client = None
-            if a.stage in ("all", "screen"):
-                client = subq.Client()
+            if a.stage in ("all", "screen") and not status["remaining"]:
+                client = subq.Client(); client.deadline = deadline
                 if not stage_screen(data, client, a.screen_model, a.screen_effort, budget): status["remaining"] = 1
             if a.stage in ("all", "extract") and not status["remaining"]:
-                client = client or subq.Client()
+                if not client: client = subq.Client(); client.deadline = deadline
                 ids = build_queue(data, lab_ids)
                 if a.limit: ids = ids[: a.limit]
                 stage_extract(data, data, ids, client, a.extract_model, a.extract_effort, budget, not a.no_vision)

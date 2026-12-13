@@ -37,12 +37,12 @@ def main():
             lk = f"{key}|{topic}"
             if lk in done: continue
             q = f"({names}) AND {terms}"
-            cursor, got, new, tot = 1, 0, 0, None
+            cursor, got, new, tot, failed = 1, 0, 0, None, False
             while cursor and got < cap:
                 url = "https://api.openalex.org/works?" + urllib.parse.urlencode({"filter": f"locations.source.id:{ARXIV},fulltext.search:{q.replace(',', ' ')}",
                        "per-page": 200, "page": cursor, "select": "title,publication_year,ids,doi,abstract_inverted_index"})
                 try: d = get(url)
-                except Exception as e: print("FAILED", lk, e, flush=True); break
+                except Exception as e: print("FAILED", lk, e, flush=True); failed = True; break
                 tot = d["meta"]["count"]
                 for w in d["results"]:
                     ax = (w.get("ids") or {}).get("arxiv")
@@ -58,7 +58,8 @@ def main():
                                  "crystals": [key], "via": [f"openalex:{topic}"]}; new += 1
                 cursor = cursor + 1 if len(d["results"]) == 200 else None
                 time.sleep(0.3)
-            with log.open("a") as fh: fh.write(json.dumps({"key": lk, "total": tot, "got": got, "new": new}) + "\n")
+            if not failed:   # a failed query is not logged, so the next pass retries it
+                with log.open("a") as fh: fh.write(json.dumps({"key": lk, "total": tot, "got": got, "new": new}) + "\n")
             print(lk, tot, got, new, flush=True)
             pf.write_text("".join(json.dumps(p) + "\n" for p in seen.values()))
 main()

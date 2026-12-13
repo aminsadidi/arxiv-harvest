@@ -16,6 +16,10 @@ class KeysExhausted(RuntimeError):
     pass
 
 
+class Deadline(RuntimeError):
+    """The run's time budget is over: stop without counting the paper as failed."""
+
+
 def load_keys():
     keys = {}
     raw = os.environ.get("SECRETS_JSON")
@@ -39,6 +43,7 @@ class Client:
         if not self.keys: raise KeysExhausted("no SUBQ_KEY_* secret is set")
         self.dead = set(); self.lock = threading.Lock()
         self.slots = {n: threading.Semaphore(per_key) for n, _ in self.keys}
+        self.deadline = None   # epoch seconds; requests are not started (or retried) after it
         self.usage = {}   # model -> {"calls", "prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens"}
         print(f"SubQ: {len(self.keys)} key(s) found: {', '.join(n for n, _ in self.keys)}", flush=True)
 
@@ -76,11 +81,13 @@ class Client:
         if json_mode: body["response_format"] = {"type": "json_object"}
         last = None
         for attempt in range(tries):
+            left = (self.deadline - time.time()) if self.deadline else 900
+            if left < 30: raise Deadline("run time budget over")
             name, key = self._pick()
             try:
                 req = urllib.request.Request(URL, data=json.dumps(body).encode(), method="POST",
                                              headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=900) as r:
+                with urllib.request.urlopen(req, timeout=min(900, left)) as r:
                     d = json.load(r)
                 self._count(model, d.get("usage") or {})
                 ch = (d.get("choices") or [{}])[0]

@@ -33,7 +33,7 @@ on:
         default: true
 
 permissions:
-  contents: write  # only to commit run/last-*.md (key names, counts, cost; never data)
+  contents: write  # run/last-result.md on this branch, and the extracted data on the harvest-data branch
   actions: write   # only to re-dispatch this workflow
 
 # One run at a time: there is only ever ONE client talking to arxiv.org (1 request / 3.1 s).
@@ -72,34 +72,26 @@ jobs:
           SECRETS_JSON: ${{ toJSON(secrets) }}
         run: python -m harvest.check_keys subq-savant-1.4 | tee keys.md
 
-      - name: Check DATA_REPO_TOKEN
-        if: steps.m.outputs.test == 'keys'
-        env:
-          TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
-          REPO: ${{ vars.DATA_REPO || 'aminsadidi/arxiv-harvest-data' }}
-        run: |
-          if [ -z "$TOKEN" ]; then r="missing"; elif git ls-remote "https://x-access-token:${TOKEN}@github.com/${REPO}.git" >/dev/null 2>&1; then r="OK (can read ${REPO})"; else r="present but cannot read ${REPO}"; fi
-          echo "DATA_REPO_TOKEN: $r" | tee -a keys.md; echo "DATA_REPO_TOKEN: $r" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Clone the PRIVATE data repo
+      - name: Check out the data branch (harvest-data of this repo; created on the first run)
         if: steps.m.outputs.test != 'keys'
         env:
-          TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
-          REPO: ${{ vars.DATA_REPO || 'aminsadidi/arxiv-harvest-data' }}
+          TOKEN: ${{ github.token }}
+          BR: ${{ vars.DATA_BRANCH || 'harvest-data' }}
         run: |
-          if [ -z "$TOKEN" ]; then echo "::error::secret DATA_REPO_TOKEN is missing"; exit 1; fi
-          git clone -q "https://x-access-token:${TOKEN}@github.com/${REPO}.git" datarepo 2>/dev/null
-          cd datarepo
+          git init -q datarepo && cd datarepo
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          set +e; git ls-remote --exit-code --heads origin "$BR" >/dev/null; rc=$?; set -e
+          if [ $rc -eq 2 ]; then git checkout -q --orphan "$BR"; echo "new data branch $BR"
+          else git fetch -q origin "$BR" && git checkout -q -B "$BR" FETCH_HEAD; fi
           git config user.name "harvest-bot"
           git config user.email "harvest-bot@users.noreply.github.com"
-          git checkout -q -B main
           mkdir -p harvest
 
-      - name: Harvest (prints counts only, never data values)
+      - name: Harvest
         if: steps.m.outputs.test != 'keys'
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
-          DATA_BRANCH: main
+          DATA_BRANCH: ${{ vars.DATA_BRANCH || 'harvest-data' }}
           STAGE: ${{ steps.m.outputs.stage }}
           TEST: ${{ steps.m.outputs.test }}
           IDS: ${{ steps.m.outputs.ids }}
@@ -135,7 +127,7 @@ jobs:
             echo "nothing left (or SubQ keys exhausted): not continuing"
           fi
 
-      - name: Save a public status note (key names, counts, cost; never data)
+      - name: Save a status note (key names, counts, cost)
         if: always()
         env:
           TEST: ${{ steps.m.outputs.test }}
