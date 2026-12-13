@@ -1,7 +1,11 @@
 name: harvest
 
-# Manual start only (Actions tab -> harvest -> Run workflow). No pull_request trigger: forks never see secrets.
+# Start: Actions tab -> harvest -> Run workflow, OR push a change to run/request.json, e.g.
+#   {"test": "keys"}   {"test": "t20"}   {"stage": "all"}   (other keys: ids, limit, extract_effort, auto_continue)
+# No pull_request trigger: forks never see secrets.
 on:
+  push:
+    paths: ["run/request.json"]
   workflow_dispatch:
     inputs:
       stage:
@@ -29,7 +33,7 @@ on:
         default: true
 
 permissions:
-  contents: read
+  contents: write  # only to commit run/last-*.md (key names, counts, cost; never data)
   actions: write   # only to re-dispatch this workflow
 
 # One run at a time: there is only ever ONE client talking to arxiv.org (1 request / 3.1 s).
@@ -44,17 +48,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Mode (from the Run-workflow form or run/request.json)
+        id: m
+        env:
+          EVENT: ${{ github.event_name }}
+          IN: ${{ toJSON(inputs) }}
+        run: |
+          python - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          d = json.loads(os.environ["IN"] or "{}") if os.environ["EVENT"] == "workflow_dispatch" else json.load(open("run/request.json"))
+          d = d or {}
+          v = {"stage": d.get("stage") or "all", "test": d.get("test") or "", "ids": d.get("ids") or "", "limit": str(d.get("limit") or 0),
+               "extract_effort": d.get("extract_effort") or "high", "auto_continue": str(d.get("auto_continue", True)).lower()}
+          for k, x in v.items(): print(f"{k}={str(x).replace(chr(10), ' ')}")
+          EOF
+
       - name: Tools
         run: sudo apt-get install -y -qq poppler-utils > /dev/null
 
       - name: Check SubQ keys (names and results only)
-        if: inputs.test == 'keys'
+        if: steps.m.outputs.test == 'keys'
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
-        run: python -m harvest.check_keys subq-savant-1.4
+        run: python -m harvest.check_keys subq-savant-1.4 | tee keys.md
+
+      - name: Check DATA_REPO_TOKEN
+        if: steps.m.outputs.test == 'keys'
+        env:
+          TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+          REPO: ${{ vars.DATA_REPO || 'aminsadidi/arxiv-harvest-data' }}
+        run: |
+          if [ -z "$TOKEN" ]; then r="missing"; elif git ls-remote "https://x-access-token:${TOKEN}@github.com/${REPO}.git" >/dev/null 2>&1; then r="OK (can read ${REPO})"; else r="present but cannot read ${REPO}"; fi
+          echo "DATA_REPO_TOKEN: $r" | tee -a keys.md; echo "DATA_REPO_TOKEN: $r" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clone the PRIVATE data repo
-        if: inputs.test != 'keys'
+        if: steps.m.outputs.test != 'keys'
         env:
           TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
           REPO: ${{ vars.DATA_REPO || 'aminsadidi/arxiv-harvest-data' }}
@@ -68,15 +96,15 @@ jobs:
           mkdir -p harvest
 
       - name: Harvest (prints counts only, never data values)
-        if: inputs.test != 'keys'
+        if: steps.m.outputs.test != 'keys'
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           DATA_BRANCH: main
-          STAGE: ${{ inputs.stage }}
-          TEST: ${{ inputs.test }}
-          IDS: ${{ inputs.ids }}
-          LIMIT: ${{ inputs.limit }}
-          EXTRACT_EFFORT: ${{ inputs.extract_effort }}
+          STAGE: ${{ steps.m.outputs.stage }}
+          TEST: ${{ steps.m.outputs.test }}
+          IDS: ${{ steps.m.outputs.ids }}
+          LIMIT: ${{ steps.m.outputs.limit }}
+          EXTRACT_EFFORT: ${{ steps.m.outputs.extract_effort }}
           QUIET_SEARCH: "1"
         run: |
           python -m harvest.run --data datarepo/harvest --rag-lab datarepo/harvest/prior/repo_lab \
@@ -94,11 +122,11 @@ jobs:
           EOF
 
       - name: Start the next run if work remains
-        if: success() && inputs.auto_continue && inputs.test == ''
+        if: success() && steps.m.outputs.auto_continue == 'true' && steps.m.outputs.test == ''
         env:
           GH_TOKEN: ${{ github.token }}
-          STAGE: ${{ inputs.stage }}
-          EFFORT: ${{ inputs.extract_effort }}
+          STAGE: ${{ steps.m.outputs.stage }}
+          EFFORT: ${{ steps.m.outputs.extract_effort }}
         run: |
           if python -c "import json,sys; s=json.load(open('datarepo/harvest/status.json')); sys.exit(0 if s.get('remaining') and not s.get('keys_exhausted') else 1)"; then
             gh workflow run harvest.yml --ref "$GITHUB_REF_NAME" -f stage="$STAGE" -f extract_effort="$EFFORT" -f auto_continue=true
@@ -106,3 +134,22 @@ jobs:
           else
             echo "nothing left (or SubQ keys exhausted): not continuing"
           fi
+
+      - name: Save a public status note (key names, counts, cost; never data)
+        if: always()
+        env:
+          TEST: ${{ steps.m.outputs.test }}
+        run: |
+          mkdir -p run
+          { echo "run ${GITHUB_RUN_ID} ($(date -u +%FT%TZ)) test='${TEST}' job=${{ job.status }}"; echo
+            [ -f keys.md ] && cat keys.md
+            python - <<'EOF'
+          import json, pathlib
+          d = pathlib.Path("datarepo/harvest")
+          if (d / "status.json").exists(): print("status:", (d / "status.json").read_text())
+          for p in [d / "state" / "usage.json"] + list((d / "tests").glob("*/state/usage.json")):
+              if p.exists(): print(f"{p.relative_to(d)}: total cost ~${json.loads(p.read_text()).get('total_cost_usd')}")
+          EOF
+          } > run/last-result.md
+          git config user.name harvest-bot; git config user.email harvest-bot@users.noreply.github.com
+          git add run/last-result.md && git commit -qm "run status (no data)" && for i in 1 2 3; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done || true
