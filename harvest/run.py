@@ -418,7 +418,7 @@ def main():
     ap.add_argument("--screen-model", default=os.environ.get("SCREEN_MODEL", "subq-savant-1.4"))
     ap.add_argument("--screen-effort", default=os.environ.get("SCREEN_EFFORT", "low"))
     ap.add_argument("--extract-model", default=os.environ.get("EXTRACT_MODEL", "subq-savant-1.4"))
-    ap.add_argument("--extract-effort", default=os.environ.get("EXTRACT_EFFORT", "high"))
+    ap.add_argument("--extract-effort", default=os.environ.get("EXTRACT_EFFORT", "medium"))
     ap.add_argument("--no-vision", action="store_true")
     a = ap.parse_args()
     data = Path(a.data); data.mkdir(parents=True, exist_ok=True); budget = a.budget_min * 60

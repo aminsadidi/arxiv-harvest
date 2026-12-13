@@ -25,8 +25,8 @@ on:
       extract_effort:
         description: "SubQ reasoning effort for extraction"
         type: choice
-        options: [high, low, max]
-        default: high
+        options: [medium, high, low, max]
+        default: medium
       auto_continue:
         description: "Start the next run by itself while work remains (each run stops after ~5.5 h)"
         type: boolean
@@ -59,7 +59,7 @@ jobs:
           d = json.loads(os.environ["IN"] or "{}") if os.environ["EVENT"] == "workflow_dispatch" else json.load(open("run/request.json"))
           d = d or {}
           v = {"stage": d.get("stage") or "all", "test": d.get("test") or "", "ids": d.get("ids") or "", "limit": str(d.get("limit") or 0),
-               "extract_effort": d.get("extract_effort") or "high", "auto_continue": str(d.get("auto_continue", True)).lower()}
+               "extract_effort": d.get("extract_effort") or "medium", "auto_continue": str(d.get("auto_continue", True)).lower()}
           for k, x in v.items(): print(f"{k}={str(x).replace(chr(10), ' ')}")
           EOF
 
