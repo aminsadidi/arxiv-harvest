@@ -82,23 +82,31 @@ def stage_search(data):
     work = st / "search_work"; work.mkdir(exist_ok=True)
     if pj.exists() and not (work / "papers.jsonl").exists():
         (work / "papers.jsonl").write_bytes(gzip.decompress(pj.read_bytes()))
-    for script in ("search_arxiv.py", "search_openalex.py"):
-        log("search:", script)
-        subprocess.run([sys.executable, str(ROOT / "harvest" / script), str(ROOT / "crystals.json"), str(work)], check=False,
-                       stdout=subprocess.DEVNULL if os.environ.get("QUIET_SEARCH") else None)
-    rows = read_jsonl(work / "papers.jsonl")
+    # arXiv API and OpenAlex side by side (different hosts), each in its own folder; merged afterwards
+    oa = work / "openalex"; oa.mkdir(exist_ok=True)
+    log("search: arXiv API + OpenAlex in parallel")
+    out = subprocess.DEVNULL if os.environ.get("QUIET_SEARCH") else None
+    procs = [subprocess.Popen([sys.executable, str(ROOT / "harvest" / script), str(ROOT / "crystals.json"), str(d)], stdout=out)
+             for script, d in (("search_arxiv.py", work), ("search_openalex.py", oa))]
+    for pr in procs: pr.wait()
+    merged = {r["id"]: r for r in read_jsonl(work / "papers.jsonl")}
+    for r in read_jsonl(oa / "papers.jsonl"):
+        m = merged.get(r["id"])
+        if not m: merged[r["id"]] = r; continue
+        m["crystals"] = m.get("crystals", []) + [c for c in r.get("crystals", []) if c not in m.get("crystals", [])]
+        m["via"] = sorted(set(m.get("via", []) + r.get("via", [])))
+    rows = list(merged.values())
     with gzip.open(pj, "wt", encoding="utf-8") as fh:
         for r in rows: fh.write(json.dumps(r, ensure_ascii=False) + "\n")
     keys = list(json.load(open(ROOT / "crystals.json")))
-    got = {r["key"] for r in read_jsonl(work / "search_log.jsonl")} | {r["key"] for r in read_jsonl(work / "openalex_log.jsonl")}
+    got = {r["key"] for r in read_jsonl(work / "search_log.jsonl")} | {r["key"] for r in read_jsonl(oa / "openalex_log.jsonl")}
     missing = [k for k in keys if k not in got] + [f"{k}|{t}" for k in keys for t in ("material", "device") if f"{k}|{t}" not in got]
     passes = int((work / "passes.txt").read_text()) + 1 if (work / "passes.txt").exists() else 1
     if missing and passes < 3:   # failed queries are retried by the next run
         (work / "passes.txt").write_text(str(passes))
         log(f"search: {len(rows)} candidates so far, {len(missing)} queries failed (pass {passes}); retry next run")
         git_sync(data, f"harvest: search pass {passes}, {len(rows)} candidates"); return False
-    for f in work.iterdir(): f.unlink()
-    work.rmdir()
+    import shutil; shutil.rmtree(work)
     log(f"search: {len(rows)} candidate papers ({len(missing)} queries failed 3 times)"); git_sync(data, f"harvest: search, {len(rows)} candidates")
     return True
 
@@ -242,8 +250,7 @@ def P_sentences(t):
     return [s.strip() for s in re.split(r"(?<=[.;])\s+(?=[A-Z(])", t) if s.strip()]
 
 
-def extract_one(aid, meta, client, limiter, model, effort, vision):
-    paper = P.get_paper(aid, limiter)
+def extract_one(aid, paper, meta, client, model, effort, vision):
     if not paper["pages"] and not paper["tex"]:
         return {"id": aid, "status": "no_text"}, [], [], []
     content, img_pages = build_message(paper, meta.get(aid, {}), vision)
@@ -286,14 +293,21 @@ def stage_extract(data, out, ids, client, model, effort, budget_s, vision, flush
     tag = os.environ.get("GITHUB_RUN_ID", time.strftime("%Y%m%d%H%M%S"))
     counts = {"papers": 0, "lab": 0, "material": 0, "rejected": 0, "errors": 0}
     log(f"extract: {len(ids)} papers in queue")
-    workers = max(2, 9 * len(client.live()) + 2)
+    # Two pools side by side: FETCH downloads papers ahead (PDF from GCS in parallel, arXiv LaTeX through the one 3.1 s limiter,
+    # pdftotext), ANALYZE keeps every SubQ slot busy with papers that are already downloaded.
+    n_an = max(2, 9 * len(client.live())); n_fetch = 12; ahead = n_an + 24   # at most this many papers downloaded but not analyzed
     it = iter(ids); stop = threading.Event(); since = [0]
 
-    def run(aid):
-        try: st, lab, mat, rej = extract_one(aid, meta, client, limiter, model, effort, vision)
+    def fail(aid, e): append_jsonl(out / "state" / "done.jsonl", [{"id": aid, "status": "error", "error": type(e).__name__}])
+
+    def fetch(aid):
+        try: return P.get_paper(aid, limiter)
+        except Exception as e: fail(aid, e); raise
+
+    def analyze(aid, paper):
+        try: st, lab, mat, rej = extract_one(aid, paper, meta, client, model, effort, vision)
         except (subq.KeysExhausted, subq.Deadline): raise
-        except Exception as e:
-            append_jsonl(out / "state" / "done.jsonl", [{"id": aid, "status": "error", "error": type(e).__name__}]); raise
+        except Exception as e: fail(aid, e); raise
         write_csv(out / "results" / f"lab-{tag}.csv", lab, LABF)
         write_csv(out / "results" / f"material-{tag}.csv", mat, MATF)
         write_csv(out / "results" / f"rejected-{tag}.csv", rej, REJF)
@@ -303,18 +317,28 @@ def stage_extract(data, out, ids, client, model, effort, budget_s, vision, flush
             since[0] += 1; do_sync = since[0] >= flush_every
             if do_sync: since[0] = 0
         if do_sync:
-            log(f"extract: {counts} cost~${subq.cost(client.usage)}"); save_usage(out, client); git_sync(data, f"harvest: extract +{flush_every} papers")
-    with cf.ThreadPoolExecutor(workers) as ex:
-        live = set()
+            log(f"extract: {counts} cost~${subq.cost(client.usage)}, arXiv requests {limiter.calls}"); save_usage(out, client)
+            git_sync(data, f"harvest: extract +{flush_every} papers")
+
+    with cf.ThreadPoolExecutor(n_fetch) as fx, cf.ThreadPoolExecutor(n_an) as ax:
+        fetching, analyzing = {}, set()
         while True:
-            while len(live) < workers * 2 and not stop.is_set():
+            while len(fetching) + len(analyzing) < n_an + ahead and not stop.is_set():
                 if time.time() - T0 > budget_s: stop.set(); break
                 aid = next(it, None)
                 if aid is None: stop.set(); break
-                live.add(ex.submit(run, aid))
-            if not live: break
-            fin, live = cf.wait(live, return_when=cf.FIRST_COMPLETED)
+                fetching[fx.submit(fetch, aid)] = aid
+            if not fetching and not analyzing: break
+            fin, _ = cf.wait(set(fetching) | analyzing, return_when=cf.FIRST_COMPLETED)
             for fu in fin:
+                if fu in fetching:
+                    aid = fetching.pop(fu)
+                    try: paper = fu.result()
+                    except Exception as e: counts["errors"] += 1; log("fetch error:", type(e).__name__); continue
+                    if client.live() and not (stop.is_set() and time.time() - T0 > budget_s):
+                        analyzing.add(ax.submit(analyze, aid, paper))
+                    continue
+                analyzing.discard(fu)
                 try: fu.result()
                 except subq.KeysExhausted:
                     stop.set(); log("extract: all SubQ keys are out of credit/quota; stopping")
