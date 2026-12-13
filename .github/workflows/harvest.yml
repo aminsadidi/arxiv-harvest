@@ -147,9 +147,29 @@ jobs:
           import json, pathlib
           d = pathlib.Path("datarepo/harvest")
           if (d / "status.json").exists(): print("status:", (d / "status.json").read_text())
+          for f in [d / "state" / "done.jsonl"] + list((d / "tests").glob("*/state/done.jsonl")):
+              if f.exists():
+                  rs = [json.loads(l) for l in f.read_text().splitlines() if l.strip()]
+                  ok = [r for r in rs if r.get("status") == "ok"]
+                  print(f"{f.relative_to(d)}: papers {len(rs)}, ok {len(ok)}, lab rows {sum(r.get('lab', 0) for r in ok)}, material rows {sum(r.get('material', 0) for r in ok)}, rejected {sum(r.get('rejected', 0) for r in ok)}, failed {len(rs) - len(ok)}")
           for p in [d / "state" / "usage.json"] + list((d / "tests").glob("*/state/usage.json")):
               if p.exists(): print(f"{p.relative_to(d)}: total cost ~${json.loads(p.read_text()).get('total_cost_usd')}")
           EOF
           } > run/last-result.md
           git config user.name harvest-bot; git config user.email harvest-bot@users.noreply.github.com
           git add run/last-result.md && git commit -qm "run status (no data)" && for i in 1 2 3; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done || true
+
+      - name: Telegram note (optional; counts and key status only, never data)
+        if: always()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ] || [ ! -f run/last-result.md ]; then exit 0; fi
+          python - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          text = "arxiv-harvest\n" + open("run/last-result.md").read()[:3500]
+          data = urllib.parse.urlencode({"chat_id": os.environ["TG_CHAT"], "text": text}).encode()
+          try: urllib.request.urlopen(f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage", data=data, timeout=30)
+          except Exception as e: print("telegram send failed:", type(e).__name__)
+          PY
