@@ -1,0 +1,792 @@
+{
+"KTiOPO4": {
+"aliases": [
+"KTiOPO4",
+"KTP",
+"PPKTP",
+"ppKTP",
+"potassium titanyl phosphate",
+"PP-KTP",
+"PPRKTP"
+]
+},
+"LiNbO3": {
+"aliases": [
+"LiNbO3",
+"PPLN",
+"lithium niobate",
+"PP-LN",
+"LNOI"
+]
+},
+"BaB2O4": {
+"aliases": [
+"BBO",
+"beta-BaB2O4",
+"BaB2O4",
+"beta-barium borate",
+"barium borate"
+]
+},
+"MgO-LiNbO3": {
+"aliases": [
+"MgO:LiNbO3",
+"MgO:PPLN",
+"MgO-doped lithium niobate",
+"MgO:LN",
+"MgO doped LiNbO3"
+]
+},
+"LiTaO3": {
+"aliases": [
+"LiTaO3",
+"lithium tantalate",
+"PPSLT",
+"PPLT",
+"SLT"
+]
+},
+"Mg-LiTaO3": {
+"aliases": [
+"MgO:SLT",
+"MgO:LiTaO3",
+"MgO:PPSLT",
+"MgO-doped stoichiometric lithium tantalate"
+]
+},
+"KH2PO4": {
+"aliases": [
+"KH2PO4",
+"KDP",
+"potassium dihydrogen phosphate"
+]
+},
+"KD2PO4": {
+"aliases": [
+"KD2PO4",
+"DKDP",
+"deuterated potassium dihydrogen phosphate"
+]
+},
+"CsLiB6O10": {
+"aliases": [
+"CsLiB6O10",
+"CLBO",
+"cesium lithium borate",
+"caesium lithium borate"
+]
+},
+"CdSiP2": {
+"aliases": [
+"CdSiP2",
+"CSP"
+]
+},
+"ZnGeP2": {
+"aliases": [
+"ZnGeP2",
+"ZGP",
+"zinc germanium phosphide"
+]
+},
+"AgGaS2": {
+"aliases": [
+"AgGaS2",
+"silver thiogallate"
+]
+},
+"AgGaSe2": {
+"aliases": [
+"AgGaSe2",
+"silver gallium selenide"
+]
+},
+"CH4N2O - urea": {
+"aliases": [
+"urea crystal",
+"urea crystals",
+"single crystal urea"
+],
+"no_filter": false
+},
+"KBe2BO3F2": {
+"aliases": [
+"KBe2BO3F2",
+"KBBF"
+]
+},
+"SiO2": {
+"aliases": [
+"alpha-quartz",
+"crystalline quartz",
+"quartz crystal",
+"periodically poled quartz",
+"alpha quartz"
+]
+},
+"La3Ga5.5Ta0.5O14": {
+"aliases": [
+"La3Ga5.5Ta0.5O14",
+"langatate",
+"LGT"
+]
+},
+"LiIO3": {
+"aliases": [
+"LiIO3",
+"lithium iodate"
+]
+},
+"KTiOAsO4": {
+"aliases": [
+"KTiOAsO4",
+"KTA",
+"PPKTA",
+"potassium titanyl arsenate"
+]
+},
+"RbTiOAsO4": {
+"aliases": [
+"RbTiOAsO4",
+"RTA",
+"rubidium titanyl arsenate"
+]
+},
+"RbTiOPO4": {
+"aliases": [
+"RbTiOPO4",
+"RTP",
+"rubidium titanyl phosphate"
+]
+},
+"LiB3O5": {
+"aliases": [
+"LiB3O5",
+"LBO",
+"lithium triborate"
+]
+},
+"CsB3O5": {
+"aliases": [
+"CsB3O5",
+"CBO",
+"cesium triborate",
+"caesium triborate"
+]
+},
+"TmCa4O(BO3)3": {
+"aliases": [
+"TmCOB",
+"TmCa4O BO3 3"
+]
+},
+"NH4H2PO4": {
+"aliases": [
+"NH4H2PO4",
+"ADP",
+"ammonium dihydrogen phosphate"
+]
+},
+"KNbO3": {
+"aliases": [
+"KNbO3",
+"potassium niobate"
+]
+},
+"GdCa4O(BO3)3": {
+"aliases": [
+"GdCOB",
+"GdCa4O BO3 3"
+]
+},
+"YCa4O(BO3)3": {
+"aliases": [
+"YCOB",
+"YCa4O BO3 3"
+]
+},
+"BiB3O6": {
+"aliases": [
+"BiB3O6",
+"BiBO",
+"BIBO",
+"bismuth triborate"
+]
+},
+"La2CaB10O19": {
+"aliases": [
+"La2CaB10O19",
+"LCB"
+]
+},
+"LiInS2": {
+"aliases": [
+"LiInS2",
+"lithium thioindate"
+]
+},
+"LiInSe2": {
+"aliases": [
+"LiInSe2",
+"lithium selenoindate"
+]
+},
+"LiGaS2": {
+"aliases": [
+"LiGaS2",
+"lithium thiogallate"
+]
+},
+"LiGaSe2": {
+"aliases": [
+"LiGaSe2"
+]
+},
+"CdS": {
+"aliases": [
+"CdS",
+"cadmium sulfide",
+"cadmium sulphide"
+]
+},
+"CdSe": {
+"aliases": [
+"CdSe",
+"cadmium selenide"
+]
+},
+"CdGeAs2": {
+"aliases": [
+"CdGeAs2"
+]
+},
+"HgGa2S4": {
+"aliases": [
+"HgGa2S4",
+"HGS"
+]
+},
+"GaSe": {
+"aliases": [
+"GaSe",
+"gallium selenide"
+]
+},
+"CsTiOAsO4": {
+"aliases": [
+"CsTiOAsO4",
+"CTA"
+]
+},
+"Te": {
+"aliases": [
+"tellurium crystal",
+"trigonal tellurium",
+"tellurium single crystal",
+"elemental tellurium"
+]
+},
+"Ag3AsS3": {
+"aliases": [
+"Ag3AsS3",
+"proustite"
+]
+},
+"AgGaGeS4": {
+"aliases": [
+"AgGaGeS4"
+]
+},
+"RbBe2BO3F2": {
+"aliases": [
+"RbBe2BO3F2",
+"RBBF"
+]
+},
+"Li2B4O7": {
+"aliases": [
+"Li2B4O7",
+"lithium tetraborate"
+]
+},
+"GaAs": {
+"aliases": [
+"GaAs",
+"OP-GaAs",
+"OPGaAs",
+"gallium arsenide"
+]
+},
+"GaP": {
+"aliases": [
+"GaP",
+"OP-GaP",
+"gallium phosphide"
+]
+},
+"ZnSe": {
+"aliases": [
+"ZnSe",
+"zinc selenide"
+]
+},
+"ZnSiAs2": {
+"aliases": [
+"ZnSiAs2"
+]
+},
+"CdGeP2": {
+"aliases": [
+"CdGeP2"
+]
+},
+"CdTe": {
+"aliases": [
+"CdTe",
+"cadmium telluride"
+]
+},
+"DSTMS": {
+"aliases": [
+"DSTMS"
+]
+},
+"DAST": {
+"aliases": [
+"DAST"
+]
+},
+"GaS0.4Se0.6": {
+"aliases": [
+"GaS0.4Se0.6",
+"sulfur-doped GaSe",
+"S-doped GaSe",
+"GaSe:S",
+"GaSxSe1-x"
+]
+},
+"HgS": {
+"aliases": [
+"HgS",
+"cinnabar"
+]
+},
+"Se": {
+"aliases": [
+"trigonal selenium",
+"selenium crystal",
+"selenium single crystal"
+]
+},
+"Ag3SbS3": {
+"aliases": [
+"Ag3SbS3",
+"pyrargyrite"
+]
+},
+"GaN": {
+"aliases": [
+"GaN",
+"gallium nitride"
+]
+},
+"ZnTe": {
+"aliases": [
+"ZnTe",
+"zinc telluride"
+]
+},
+"BaGa4S7": {
+"aliases": [
+"BaGa4S7"
+]
+},
+"BaGa4Se7": {
+"aliases": [
+"BaGa4Se7"
+]
+},
+"K2Al2B2O7": {
+"aliases": [
+"K2Al2B2O7",
+"KABO"
+]
+},
+"BPO4": {
+"aliases": [
+"BPO4",
+"boron phosphate"
+]
+},
+"YAl3(BO3)4": {
+"aliases": [
+"YAl3 BO3 4",
+"YAB"
+]
+},
+"BaTiO3": {
+"aliases": [
+"BaTiO3",
+"barium titanate"
+]
+},
+"CsH2AsO4": {
+"aliases": [
+"CsH2AsO4",
+"CDA"
+]
+},
+"MNA": {
+"aliases": [
+"2-methyl-4-nitroaniline"
+]
+},
+"POM": {
+"aliases": [
+"3-methyl-4-nitropyridine-1-oxide"
+]
+},
+"LiRbB4O7": {
+"aliases": [
+"LiRbB4O7"
+]
+},
+"Ba2NaNb5O15": {
+"aliases": [
+"Ba2NaNb5O15",
+"barium sodium niobate"
+]
+},
+"K3Li2Nb5O15": {
+"aliases": [
+"K3Li2Nb5O15",
+"potassium lithium niobate"
+]
+},
+"NH4D2PO4": {
+"aliases": [
+"NH4D2PO4",
+"deuterated ammonium dihydrogen phosphate"
+]
+},
+"RbH2PO4": {
+"aliases": [
+"RbH2PO4",
+"RDP"
+]
+},
+"RbD2PO4": {
+"aliases": [
+"RbD2PO4"
+]
+},
+"KH2AsO4": {
+"aliases": [
+"KH2AsO4",
+"KDA"
+]
+},
+"KD2AsO4": {
+"aliases": [
+"KD2AsO4"
+]
+},
+"NH4H2AsO4": {
+"aliases": [
+"NH4H2AsO4"
+]
+},
+"RbH2AsO4": {
+"aliases": [
+"RbH2AsO4"
+]
+},
+"RbD2AsO4": {
+"aliases": [
+"RbD2AsO4"
+]
+},
+"BeSO4·4H2O": {
+"aliases": [
+"BeSO4"
+]
+},
+"KB5O8·4H2O": {
+"aliases": [
+"KB5O8",
+"potassium pentaborate"
+]
+},
+"LiCOOH": {
+"aliases": [
+"lithium formate"
+]
+},
+"NaCOOH": {
+"aliases": [
+"sodium formate"
+]
+},
+"Ba(COOH)2": {
+"aliases": [
+"barium formate"
+]
+},
+"HIO3": {
+"aliases": [
+"HIO3",
+"alpha-iodic acid",
+"iodic acid"
+]
+},
+"LAP": {
+"aliases": [
+"L-arginine phosphate"
+]
+},
+"DLAP": {
+"aliases": [
+"deuterated L-arginine phosphate"
+]
+},
+"L-PCA": {
+"aliases": [
+"L-pyrrolidone-2-carboxylic acid"
+]
+},
+"FMA": {
+"aliases": [
+"furyl methacrylic anhydride"
+]
+},
+"5NU": {
+"aliases": [
+"5-nitrouracil"
+]
+},
+"PNP": {
+"aliases": [
+"2- N-prolinol -5-nitropyridine"
+]
+},
+"DAN": {
+"aliases": [
+"4- N,N-dimethylamino -3-acetamidonitrobenzene"
+]
+},
+"NPP": {
+"aliases": [
+"N- 4-nitrophenyl -L-prolinol"
+]
+},
+"MMONS": {
+"aliases": [
+"MMONS",
+"3-methyl-4-methoxy-4'-nitrostilbene"
+]
+},
+"NH4B4O6F": {
+"aliases": [
+"NH4B4O6F",
+"ABF"
+]
+},
+"ZnO": {
+"aliases": [
+"ZnO",
+"zinc oxide"
+]
+},
+"BaGa2GeSe6": {
+"aliases": [
+"BaGa2GeSe6"
+]
+},
+"MgSiP2": {
+"aliases": [
+"MgSiP2"
+]
+},
+"CuGaS2": {
+"aliases": [
+"CuGaS2"
+]
+},
+"Na3La9O3(BO3)8": {
+"aliases": [
+"Na3La9O3 BO3 8",
+"NLBO"
+]
+},
+"CdGa2S4": {
+"aliases": [
+"CdGa2S4"
+]
+},
+"LuAl3(BO3)4": {
+"aliases": [
+"LuAl3 BO3 4",
+"LuAB"
+]
+},
+"BeO": {
+"aliases": [
+"BeO",
+"beryllium oxide"
+]
+},
+"Pb5Ge3O11": {
+"aliases": [
+"Pb5Ge3O11",
+"lead germanate"
+]
+},
+"AlPO4": {
+"aliases": [
+"AlPO4",
+"berlinite"
+]
+},
+"AlN": {
+"aliases": [
+"AlN",
+"aluminum nitride",
+"aluminium nitride"
+]
+},
+"PbTiO3": {
+"aliases": [
+"PbTiO3",
+"lead titanate"
+]
+},
+"SiC": {
+"aliases": [
+"SiC",
+"silicon carbide",
+"4H-SiC",
+"6H-SiC"
+]
+},
+"MgBaF4": {
+"aliases": [
+"MgBaF4",
+"BaMgF4"
+]
+},
+"K2La(NO3)5·2H2O": {
+"aliases": [
+"K2La NO3 5"
+]
+},
+"K2Ce(NO3)5·2H2O": {
+"aliases": [
+"K2Ce NO3 5"
+]
+},
+"CaC4H4O6·4H2O": {
+"aliases": [
+"calcium tartrate"
+]
+},
+"CsD2AsO4": {
+"aliases": [
+"CsD2AsO4"
+]
+},
+"CsBe2BO3F2": {
+"aliases": [
+"CsBe2BO3F2",
+"CBBF"
+]
+},
+"CdHg(SCN)4": {
+"aliases": [
+"CdHg SCN 4",
+"CMTC"
+]
+},
+"Nb:KTiOPO4": {
+"aliases": [
+"Nb:KTP",
+"Nb:KTiOPO4",
+"niobium-doped KTP"
+]
+},
+"LaBGeO5": {
+"aliases": [
+"LaBGeO5"
+]
+},
+"Gd2(MoO4)3": {
+"aliases": [
+"Gd2 MoO4 3",
+"GMO"
+]
+},
+"Bi4Ge3O12": {
+"aliases": [
+"Bi4Ge3O12",
+"BGO"
+]
+},
+"CuCl": {
+"aliases": [
+"CuCl",
+"copper chloride",
+"cuprous chloride"
+]
+},
+"InAs": {
+"aliases": [
+"InAs",
+"indium arsenide"
+]
+},
+"InP": {
+"aliases": [
+"InP",
+"indium phosphide"
+]
+},
+"NaBrO3": {
+"aliases": [
+"NaBrO3",
+"sodium bromate"
+]
+},
+"NaClO3": {
+"aliases": [
+"NaClO3",
+"sodium chlorate"
+]
+},
+"AgInSe2": {
+"aliases": [
+"AgInSe2"
+]
+},
+"CuGaSe2": {
+"aliases": [
+"CuGaSe2"
+]
+},
+"CuInS2": {
+"aliases": [
+"CuInS2"
+]
+},
+"InSb": {
+"aliases": [
+"InSb",
+"indium antimonide"
+]
+},
+"ZnS": {
+"aliases": [
+"ZnS",
+"zinc sulfide",
+"zinc sulphide"
+]
+}
+}

@@ -1,0 +1,100 @@
+name: harvest
+
+# Manual start only (Actions tab -> harvest -> Run workflow). No pull_request trigger: forks never see secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "all = search -> screen -> extract -> merge (resumes where it stopped)"
+        type: choice
+        options: [all, search, screen, extract, merge]
+        default: all
+      test:
+        description: "Test name (e.g. t20). Empty = full run. A test writes only to tests/<name>/ in the data repo."
+        default: ""
+      ids:
+        description: "Test only: comma-separated arXiv ids"
+        default: ""
+      limit:
+        description: "Max papers to extract in this run (0 = no limit)"
+        default: "0"
+      extract_effort:
+        description: "SubQ reasoning effort for extraction"
+        type: choice
+        options: [high, low, max]
+        default: high
+      auto_continue:
+        description: "Start the next run by itself while work remains (each run stops after ~5.5 h)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write   # only to re-dispatch this workflow
+
+# One run at a time: there is only ever ONE client talking to arxiv.org (1 request / 3.1 s).
+concurrency:
+  group: harvest
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: sudo apt-get install -y -qq poppler-utils > /dev/null
+
+      - name: Clone the PRIVATE data repo
+        env:
+          TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+          REPO: ${{ vars.DATA_REPO || 'aminsadidi/arxiv-harvest-data' }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::secret DATA_REPO_TOKEN is missing"; exit 1; fi
+          git clone -q "https://x-access-token:${TOKEN}@github.com/${REPO}.git" datarepo 2>/dev/null
+          cd datarepo
+          git config user.name "harvest-bot"
+          git config user.email "harvest-bot@users.noreply.github.com"
+          git checkout -q -B main
+          mkdir -p harvest
+
+      - name: Harvest (prints counts only, never data values)
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+          DATA_BRANCH: main
+          STAGE: ${{ inputs.stage }}
+          TEST: ${{ inputs.test }}
+          IDS: ${{ inputs.ids }}
+          LIMIT: ${{ inputs.limit }}
+          EXTRACT_EFFORT: ${{ inputs.extract_effort }}
+          QUIET_SEARCH: "1"
+        run: |
+          python -m harvest.run --data datarepo/harvest --rag-lab datarepo/harvest/prior/repo_lab \
+            --stage "$STAGE" --test "$TEST" --ids "$IDS" --limit "$LIMIT" --budget-min 320
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          d = pathlib.Path("datarepo/harvest")
+          st = json.loads((d / "status.json").read_text()) if (d / "status.json").exists() else {}
+          print("### Harvest run\n"); print("status:", json.dumps(st), "\n")
+          for p in [d / "state" / "usage.json"] + list((d / "tests").glob("*/state/usage.json")):
+              if p.exists(): print(f"{p.relative_to(d)}: total cost ~${json.loads(p.read_text()).get('total_cost_usd')}\n")
+          s = d / "final" / "summary.json"
+          if s.exists():
+              j = json.loads(s.read_text()); print(f"final: lab {j['lab']['rows']} rows, material {j['material']['rows']} rows")
+          EOF
+
+      - name: Start the next run if work remains
+        if: success() && inputs.auto_continue && inputs.test == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGE: ${{ inputs.stage }}
+          EFFORT: ${{ inputs.extract_effort }}
+        run: |
+          if python -c "import json,sys; s=json.load(open('datarepo/harvest/status.json')); sys.exit(0 if s.get('remaining') and not s.get('keys_exhausted') else 1)"; then
+            gh workflow run harvest.yml --ref "$GITHUB_REF_NAME" -f stage="$STAGE" -f extract_effort="$EFFORT" -f auto_continue=true
+            echo "next run started"
+          else
+            echo "nothing left (or SubQ keys exhausted): not continuing"
+          fi

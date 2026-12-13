@@ -1,0 +1,114 @@
+"""Row checks reused from the earlier harvest (verify.py): the quote must be in the paper (PDF page text, +-1 page, or the
+LaTeX source), the value must be a number in the quote (or its mantissa with the exponent), the row must be marked measured,
+the quantity must be known and the number physical. New: a row read from a page IMAGE (garbled table, no LaTeX) is kept only
+when its value is also a number in that page's PDF text; it gets page_checked=image and the flag image_table.
+"""
+import math, re, unicodedata
+LABQ = {"pm_temperature", "temperature_fwhm", "spectral_fwhm", "tuning_slope", "pm_angle", "angular_fwhm", "ncpm_wavelength", "walkoff_angle",
+        "period_measured", "conversion_efficiency", "normalized_efficiency", "opo_threshold", "pair_rate", "spectral_purity", "gvm"}
+MATP = {"refractive_index", "group_index", "birefringence", "sellmeier_coeff", "thermo_optic_coeff", "thermo_optic_fit_coeff", "d_coefficient", "chi2",
+        "electro_optic_coeff", "thermal_conductivity", "thermal_expansion", "specific_heat", "lidt", "absorption_coeff", "transparency_edge", "bandgap",
+        "n2", "tpa_beta", "three_photon_absorption", "gvm", "gvd"}
+LABF = "arxiv_id,page,location,crystal,maker,process,type,pump_um,signal_um,idler_um,period_um,order,length_mm,quantity,value,unit,uncertainty,temperature_c,conditions,quote,measured,note".split(",")
+MATF = "arxiv_id,page,location,crystal,property,component,value,unit,uncertainty,wavelength_um,temperature_c,param,formula,method,quote,measured,note".split(",")
+NUM = re.compile(r"(?<![\w.])-?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?(?!\d)")
+def norm(s):
+    s = unicodedata.normalize("NFKC", s or "")
+    for a, b in (("μ", "µ"), ("◦", "°"), ("º", "°"), ("−", "-"), ("–", "-"), ("—", "-"), ("’", "'"), ("‘", "'"), ("“", '"'), ("”", '"'), ("ﬁ", "fi"), ("ﬂ", "fl")):
+        s = s.replace(a, b)
+    s = re.sub(r"-\s*\n\s*(?=[a-z])", "", s)
+    return re.sub(r"\s+", " ", s).strip().lower()
+def squash(s): return re.sub(r"\s+", "", norm(s))
+def nums(t):
+    out = []
+    for m in re.findall(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])", norm(t)):
+        out.append(float(m.replace(",", "")))
+    t = re.sub(r"\\[a-zA-Z]+", " ", t)
+    for m in NUM.findall(norm(t).replace("{", " ").replace("}", " ").replace("$", " ").replace("~", " ")):
+        try: out.append(float(m.replace(",", ".")))
+        except ValueError: pass
+    return out
+def has(ns, v, rel=1e-9):
+    return any(abs(x - v) <= rel * max(1.0, abs(v)) + 1e-12 for x in ns) or any(abs(abs(x) - abs(v)) <= 1e-12 + rel * abs(v) for x in ns)
+def value_in_quote(v, q):
+    ns = nums(q)
+    if has(ns, v): return True
+    if v == 0: return False
+    k = math.floor(math.log10(abs(v)))
+    for e in range(k - 3, k + 4):  # mantissa x 10^e with the exponent printed
+        m = v / 10 ** e
+        if has(ns, round(m, 10), 1e-6) and (has(ns, e) or has(ns, -abs(e))): return True
+    return False
+def f(x):
+    x = (x or "").strip()
+    return float(x) if x else None
+RANGES = {"pm_temperature": (-200, 400), "temperature_fwhm": (0, 300), "pm_angle": (0, 360), "spectral_purity": (0, 100.0001)}
+def check(r, papers, kind):
+    aid = re.sub(r"v\d+$", "", (r.get("arxiv_id") or "").strip().removeprefix("arXiv:"))
+    p = papers.get(aid)
+    if not p: return "paper text missing"
+    if (r.get("measured") or "").strip().lower() not in ("yes", "y", "true", "1"): return "not marked measured"
+    q = (r.get("quantity") if kind == "lab" else r.get("property") or "").strip()
+    if q not in (LABQ if kind == "lab" else MATP): return f"unknown quantity {q!r}"
+    if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", (r.get("value") or "").strip()): r["value"] = r["value"].replace(",", "")
+    try: v = f(r.get("value"))
+    except ValueError: return "value not a number"
+    if v is None: return "no value"
+    quote = r.get("quote") or ""
+    if len(squash(quote)) < 12: return "quote too short"
+    sq = squash(quote); pages = p["sq_pages"]
+    try: page = int(float(r.get("page") or 0))
+    except ValueError: page = 0
+    order = ([page - 1, page - 2, page] if page else []) + list(range(len(pages)))
+    found = next((i for i in order if 0 <= i < len(pages) and sq in pages[i]), None)
+    if found is None:
+        if sq in p["sq_tex"]: r["page_checked"] = "tex"
+        else: return "quote not found in paper"
+    else:
+        if page and abs(found + 1 - page) > 1: r["note"] = (r.get("note") or "") + f" [page corrected {page}->{found+1}]"
+        r["page"] = str(found + 1); r["page_checked"] = "pdf"
+    if not value_in_quote(v, quote): return "value not in quote"
+    if q in RANGES and not (RANGES[q][0] <= v <= RANGES[q][1]): return "out of physical range"
+    if kind == "lab":
+        for k in ("pump_um", "signal_um", "idler_um"):
+            try: w = f(r.get(k))
+            except ValueError: return f"{k} not a number"
+            if w is not None and not (0.15 <= w <= 3000): return f"{k} out of range"
+        try:
+            per = f(r.get("period_um"))
+            if per is not None and not (0.2 <= per <= 1000): return "period out of range"
+        except ValueError:
+            r["note"] = (r.get("note") or "") + f" [period as printed: {r.get('period_um')}]"; r["period_um"] = ""
+    ql = norm(quote)
+    if re.search(r"(above|over|more than|exceed\w*|at least|>|≥|in excess of|up to|as high as)\s*\$?\s*[\d~]", ql) or re.search(r"(greater|higher) than", ql): r["qualifier"] = "lower_bound"
+    elif re.search(r"(below|less than|at most|<|≤|as low as)\s*\$?\s*\d", ql): r["qualifier"] = "upper_bound"
+    elif re.search(r"~|≈|∼|\\sim|\\approx|approx|about|around|roughly|nearly|of the order|estimated", ql): r["qualifier"] = "approx"
+    else: r["qualifier"] = ""
+    if q == "spectral_purity" and "%" in (r.get("unit") or "") and not (0 <= v <= 100.0001): return "out of physical range"
+    r["arxiv_id"] = aid
+    return None
+
+
+def paper_index(paper):
+    return {"sq_pages": [squash(x) for x in paper["pages"]], "sq_tex": squash(paper.get("tex", "")),
+            "page_nums": [nums(x) for x in paper["pages"]]}
+
+
+def check_row(r, index, kind):
+    """None when kept (r is updated in place), else the reason it was rejected."""
+    if (r.get("source") or "") == "image":
+        aid = re.sub(r"v\d+$", "", (r.get("arxiv_id") or "").strip().removeprefix("arXiv:"))
+        try: page = int(float(r.get("page") or 0))
+        except ValueError: page = 0
+        if not (1 <= page <= len(index["page_nums"])): return "image row without valid page"
+        if (r.get("measured") or "").strip().lower() not in ("yes", "y", "true", "1"): return "not marked measured"
+        q = (r.get("quantity") if kind == "lab" else r.get("property") or "").strip()
+        if q not in (LABQ if kind == "lab" else MATP): return f"unknown quantity {q!r}"
+        try: v = f(r.get("value"))
+        except ValueError: return "value not a number"
+        if v is None: return "no value"
+        if not has(index["page_nums"][page - 1], v): return "image value not on page text"
+        if q in RANGES and not (RANGES[q][0] <= v <= RANGES[q][1]): return "out of physical range"
+        r["arxiv_id"] = aid; r["page_checked"] = "image"; r["qualifier"] = ""; r["note"] = ((r.get("note") or "") + " [image_table]").strip()
+        return None
+    return check(r, {re.sub(r"v\d+$", "", (r.get("arxiv_id") or "").strip().removeprefix("arXiv:")): index}, kind)
