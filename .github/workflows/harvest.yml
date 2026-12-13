@@ -10,7 +10,7 @@ on:
         options: [all, search, screen, extract, merge]
         default: all
       test:
-        description: "Test name (e.g. t20). Empty = full run. A test writes only to tests/<name>/ in the data repo; with ids empty it uses the 20 papers in harvest/sample20.txt"
+        description: "keys = only check every SUBQ_KEY_n. Or a test name (e.g. t20). Empty = full run. A test writes only to tests/<name>/ in the data repo; with ids empty it uses the 20 papers in harvest/sample20.txt"
         default: ""
       ids:
         description: "Test only: comma-separated arXiv ids"
@@ -47,7 +47,14 @@ jobs:
       - name: Tools
         run: sudo apt-get install -y -qq poppler-utils > /dev/null
 
+      - name: Check SubQ keys (names and results only)
+        if: inputs.test == 'keys'
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: python -m harvest.check_keys subq-savant-1.4
+
       - name: Clone the PRIVATE data repo
+        if: inputs.test != 'keys'
         env:
           TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
           REPO: ${{ vars.DATA_REPO || 'aminsadidi/arxiv-harvest-data' }}
@@ -61,6 +68,7 @@ jobs:
           mkdir -p harvest
 
       - name: Harvest (prints counts only, never data values)
+        if: inputs.test != 'keys'
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           DATA_BRANCH: main
