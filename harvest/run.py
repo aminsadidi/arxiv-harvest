@@ -14,7 +14,7 @@ Exit code 0 always when progress was saved; DATA/status.json says whether work r
 """
 import argparse, base64, concurrent.futures as cf, csv, gzip, json, os, re, subprocess, sys, threading, time
 from pathlib import Path
-from . import papers as P, subq, verify as V
+from . import papers as P, subq, vault, verify as V
 
 ROOT = Path(__file__).resolve().parent.parent
 T0 = time.time()
@@ -32,16 +32,27 @@ N = no: theory/simulation only, review, or not about such crystals (2D materials
 Also list the crystal names the abstract mentions (as written). Answer with ONE JSON object:
 {"results": [{"id": "...", "label": "D|M|U|N", "crystals": "KTP; LiNbO3"}, ...]} with one entry per paper, same ids."""
 LOCK = threading.Lock()
+SYNC = threading.Lock()   # one save at a time (git_sync may be called while LOCK is held)
 
 
 def log(*a): print(f"[{(time.time() - T0) / 60:6.1f} min]", *a, flush=True)
 
 
 def git_sync(data, msg):
-    """Commit and push DATA (the data branch). Retries with rebase. Messages carry counts only."""
-    if subprocess.run(["git", "-C", str(data), "rev-parse", "--show-toplevel"], capture_output=True).returncode: return
+    with SYNC: _git_sync(data, msg)
+
+
+def _git_sync(data, msg):
+    """Save DATA to the data branch. With DATA_GIT + VAULT_KEY (the workflow), DATA is plain files outside git and only an
+    encrypted copy (harvest/vault.py) is committed in DATA_GIT/vault. Retries with rebase. Messages carry counts only."""
+    repo = Path(os.environ.get("DATA_GIT") or data)
+    if os.environ.get("DATA_GIT"):
+        key = os.environ.get("VAULT_KEY")
+        if not key: log("WARNING: VAULT_KEY missing; nothing saved"); return
+        vault.pack(data, repo / "vault", key)
+    if subprocess.run(["git", "-C", str(repo), "rev-parse", "--show-toplevel"], capture_output=True).returncode: return
     br = os.environ.get("DATA_BRANCH", "main")
-    g = lambda *a: subprocess.run(["git", "-C", str(data), *a], capture_output=True, text=True)
+    g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
     g("add", "-A", ".")
     if g("diff", "--cached", "--quiet").returncode == 0: return
     g("commit", "-q", "-m", msg)

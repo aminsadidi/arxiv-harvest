@@ -33,7 +33,7 @@ on:
         default: true
 
 permissions:
-  contents: write  # run/last-result.md on this branch, and the extracted data on the harvest-data branch
+  contents: write  # run/last-result.md on this branch, and the ENCRYPTED data on the harvest-data branch
   actions: write   # only to re-dispatch this workflow
 
 # One run at a time: there is only ever ONE client talking to arxiv.org (1 request / 3.1 s).
@@ -85,13 +85,26 @@ jobs:
           else git fetch -q origin "$BR" && git checkout -q -B "$BR" FETCH_HEAD; fi
           git config user.name "harvest-bot"
           git config user.email "harvest-bot@users.noreply.github.com"
-          mkdir -p harvest
+
+      - name: Open the encrypted data (key derived from a repo secret; never printed)
+        if: steps.m.outputs.test != 'keys'
+        env:
+          SEED: ${{ secrets.DATA_REPO_TOKEN }}
+        run: |
+          if [ -z "$SEED" ]; then echo "::error::secret DATA_REPO_TOKEN (used as the encryption seed) is missing"; exit 1; fi
+          K=$(printf 'arxiv-harvest-vault:%s' "$SEED" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$K"; echo "VAULT_KEY=$K" >> "$GITHUB_ENV"
+          export VAULT_KEY="$K"
+          mkdir -p work/harvest
+          python -m harvest.vault unpack datarepo/vault work/harvest
+          python -m harvest.vault escrow datarepo/vault
 
       - name: Harvest
         if: steps.m.outputs.test != 'keys'
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           DATA_BRANCH: ${{ vars.DATA_BRANCH || 'harvest-data' }}
+          DATA_GIT: datarepo
           STAGE: ${{ steps.m.outputs.stage }}
           TEST: ${{ steps.m.outputs.test }}
           IDS: ${{ steps.m.outputs.ids }}
@@ -99,11 +112,11 @@ jobs:
           EXTRACT_EFFORT: ${{ steps.m.outputs.extract_effort }}
           QUIET_SEARCH: "1"
         run: |
-          python -m harvest.run --data datarepo/harvest --rag-lab datarepo/harvest/prior/repo_lab \
+          python -m harvest.run --data work/harvest --rag-lab work/harvest/prior/repo_lab \
             --stage "$STAGE" --test "$TEST" --ids "$IDS" --limit "$LIMIT" --budget-min 320
           python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
           import json, pathlib
-          d = pathlib.Path("datarepo/harvest")
+          d = pathlib.Path("work/harvest")
           st = json.loads((d / "status.json").read_text()) if (d / "status.json").exists() else {}
           print("### Harvest run\n"); print("status:", json.dumps(st), "\n")
           for p in [d / "state" / "usage.json"] + list((d / "tests").glob("*/state/usage.json")):
@@ -120,7 +133,7 @@ jobs:
           STAGE: ${{ steps.m.outputs.stage }}
           EFFORT: ${{ steps.m.outputs.extract_effort }}
         run: |
-          if python -c "import json,sys; s=json.load(open('datarepo/harvest/status.json')); sys.exit(0 if s.get('remaining') and not s.get('keys_exhausted') else 1)"; then
+          if python -c "import json,sys; s=json.load(open('work/harvest/status.json')); sys.exit(0 if s.get('remaining') and not s.get('keys_exhausted') else 1)"; then
             gh workflow run harvest.yml --ref "$GITHUB_REF_NAME" -f stage="$STAGE" -f extract_effort="$EFFORT" -f auto_continue=true
             echo "next run started"
           else
@@ -137,7 +150,7 @@ jobs:
             [ -f keys.md ] && cat keys.md
             python - <<'EOF'
           import json, pathlib
-          d = pathlib.Path("datarepo/harvest")
+          d = pathlib.Path("work/harvest")
           if (d / "status.json").exists(): print("status:", (d / "status.json").read_text())
           for f in [d / "state" / "done.jsonl"] + list((d / "tests").glob("*/state/done.jsonl")):
               if f.exists():
