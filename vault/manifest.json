@@ -3,5 +3,6 @@
 "tests/t20/results/material-49145288415.csv": "0fbe0b8a69cdbfdc15fa197da6563396f060cba95e9f934a1876ffdf829311f2",
 "tests/t20/results/rejected-49145288415.csv": "e2b499e4ae8809deb4f90e1ffc051e4793398fed70e14ced843af7575ea51155",
 "tests/t20/state/done.jsonl": "f786ea5e97b8fbdf4d25151b0530bbb620f934b1fa2f4daf18c877526aee6187",
+"tests/t20/state/test_summary.json": "4911a446acef17b1c7175579205a0e97dbc687d88f14d976de6f7dec42a7bb84",
 "tests/t20/state/usage.json": "b9a528044f118a7dbcc821d511233da3ac88fbdcd60a958f547cf89d279d457e"
 }
