@@ -10,5 +10,6 @@
 "tests/t20m/results/material-49149547876.csv": "20548bc27ad9772464bc55e226b27d8fcb1e2c49e467a78582cad45cc1935980",
 "tests/t20m/results/rejected-49149547876.csv": "1ac89dc182f0207b13eff67742723752ff8e00812fcb2ca29de4543ebaa7a7e8",
 "tests/t20m/state/done.jsonl": "c67b052882255ca0bb3470ad14e475f53cdfbb88fef3167480d4005cf86287e2",
+"tests/t20m/state/test_summary.json": "8c7aeada3136a7c152e3885d45b834e1eb0ea2a1958b0071882f842ccc3dfc20",
 "tests/t20m/state/usage.json": "99337835fbbb2ae44b4b5acc1e4cde739ea0a8c6e5ea66db4ce108d4c8f8bcd9"
 }
