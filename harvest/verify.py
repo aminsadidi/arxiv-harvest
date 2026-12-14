@@ -21,7 +21,7 @@ def norm(s):
 def squash(s): return re.sub(r"\s+", "", norm(s))
 def nums(t):
     out = []
-    for m in re.findall(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])", norm(t)):
+    for m in re.findall(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])", norm(t)):
         out.append(float(m.replace(",", "")))
     t = re.sub(r"\\[a-zA-Z]+", " ", t)
     for m in NUM.findall(norm(t).replace("{", " ").replace("}", " ").replace("$", " ").replace("~", " ")):
@@ -33,11 +33,25 @@ def has(ns, v, rel=1e-9):
     return any(abs(x - v) <= rel * max(1.0, abs(v)) + 1e-12 for x in ns)
 # mantissa x 10^exp written out: "3.2 x 10^-6", "3.2×10−6", LaTeX "3.2\times10^{-6}" (after norm and brace removal)
 SCI = re.compile(r"(?<![\w.])(-?\d+(?:[.,]\d+)?)\s*(?:×|x|\*|·)\s*10\s*\^?\s*([-+]?)\s*(\d{1,3})(?!\d)")
+PM_SCI = re.compile(r"\(\s*(-?\d+(?:[.,]\d+)?)\s*(?:±|\+/-|\\pm|pm)\s*\d+(?:[.,]\d+)?\s*\)\s*(?:×|x|\*|·)\s*10\s*\^?")
+def alnum(s):
+    """Letters and digits only, LaTeX commands and markup dropped: matches a LaTeX-form quote against PDF text and back."""
+    s = re.sub(r"\\[a-zA-Z]+", " ", unicodedata.normalize("NFKC", s or ""))
+    return re.sub(r"[^0-9a-z]", "", s.lower())
+def num_field(x):
+    """A wavelength/number field as printed ('1560 nm', '~1.55', '0.39 (CW)') -> float in µm-or-as-is, or None if not readable."""
+    t = norm(x)
+    m = re.search(r"-?\d+(?:\.\d+)?", t)
+    if not m: return None
+    v = float(m.group())
+    if "nm" in t or v > 100 and "µm" not in t and "um" not in t: v = v / 1000   # printed in nm
+    return v
 def value_in_quote(v, q):
     if has(nums(q), v): return True
     if v == 0: return False
-    t = re.sub(r"\\(?:times|cdot)", "×", q)
+    t = re.sub(r"\\(?:times|cdot)", "×", re.sub(r"\\[,;:! ]", " ", q))
     t = norm(t).replace("{", " ").replace("}", " ").replace("$", " ").replace("~", " ")
+    t = PM_SCI.sub(r"\1 × 10^", t)   # "(5.53 ± 0.46) × 10^-4" -> "5.53 × 10^-4"
     for m in SCI.finditer(t):
         man, sg, e = float(m.group(1).replace(",", ".")), m.group(2), int(m.group(3))
         exps = [-e] if sg == "-" else [e] if sg == "+" else [e, -e]   # a lost superscript minus leaves no sign
@@ -55,6 +69,7 @@ def check(r, papers, kind):
     q = (r.get("quantity") if kind == "lab" else r.get("property") or "").strip()
     if q not in (LABQ if kind == "lab" else MATP): return f"unknown quantity {q!r}"
     if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", (r.get("value") or "").strip()): r["value"] = r["value"].replace(",", "")
+    r["value"] = norm(r.get("value") or "").replace(" ", "")
     try: v = f(r.get("value"))
     except ValueError: return "value not a number"
     if v is None: return "no value"
@@ -67,7 +82,16 @@ def check(r, papers, kind):
     found = next((i for i in order if 0 <= i < len(pages) and sq in pages[i]), None)
     if found is None:
         if sq in p["sq_tex"]: r["page_checked"] = "tex"
-        else: return "quote not found in paper"
+        else:   # same words and digits, only the markup differs (LaTeX quote vs PDF text, or the reverse)
+            aq = alnum(quote)
+            hit = None
+            if len(aq) >= 20:
+                hit = next((i for i in order if 0 <= i < len(pages) and aq in p["an_pages"][i]), None)
+                if hit is None and aq in p["an_tex"]: hit = "tex"
+            if hit is None: return "quote not found in paper"
+            if hit == "tex": r["page_checked"] = "tex"
+            else: r["page"] = str(hit + 1); r["page_checked"] = "pdf"
+            r["note"] = ((r.get("note") or "") + " [quote matched without markup]").strip()
     else:
         if page and abs(found + 1 - page) > 1: r["note"] = (r.get("note") or "") + f" [page corrected {page}->{found+1}]"
         r["page"] = str(found + 1); r["page_checked"] = "pdf"
@@ -76,7 +100,10 @@ def check(r, papers, kind):
     if kind == "lab":
         for k in ("pump_um", "signal_um", "idler_um"):
             try: w = f(r.get(k))
-            except ValueError: return f"{k} not a number"
+            except ValueError:
+                w = num_field(r.get(k))
+                r["note"] = ((r.get("note") or "") + f" [{k} as printed: {r.get(k)}]").strip()
+                r[k] = "" if w is None else f"{w:g}"
             if w is not None and not (0.15 <= w <= 3000): return f"{k} out of range"
         try:
             per = f(r.get("period_um"))
@@ -95,6 +122,7 @@ def check(r, papers, kind):
 
 def paper_index(paper):
     return {"sq_pages": [squash(x) for x in paper["pages"]], "sq_tex": squash(paper.get("tex", "")),
+            "an_pages": [alnum(x) for x in paper["pages"]], "an_tex": alnum(paper.get("tex", "")),
             "page_nums": [nums(x) for x in paper["pages"]]}
 
 
