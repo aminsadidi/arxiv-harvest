@@ -191,7 +191,7 @@ def build_queue(data, repo_lab_ids):
     def site(i):
         m = meta.get(i, {})
         hits = {h.upper() for h in RX.findall(scr[i].get("crystals", "") + " " + m.get("title", "") + " " + (m.get("abstract") or ""))} - AMBIG
-        if not hits: return False
+        if not hits: return True   # no listed crystal in title/abstract: the full text often names it (OpenAlex found most of these by full text)
         if hits <= SEMI: return bool(NLO.search(m.get("title", ""))) and "thin film" not in m.get("title", "").lower()
         return True
     ids = [i for i in scr if i not in done and site(i)]
