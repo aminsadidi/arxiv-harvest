@@ -1,4 +1,10 @@
 {
+"state/papers.jsonl.gz": "91997f3229a11424af18a5d8a97f2c6444304c13541abe437d2d27d7463ff91c",
+"state/search_work/openalex/openalex_log.jsonl": "7c256812c7e37a142c21b1f4dea63cae3abf9907f61bd4b992c143668367a010",
+"state/search_work/openalex/papers.jsonl": "1280aecc84d9f55f1e1e72c2453917bae73dd690346458a30b8e4f76896f4b3b",
+"state/search_work/papers.jsonl": "aa3763c57f4cf0c41bd3283ee64bccf4c2473991f1d1de7a51f44c0362fa6f2a",
+"state/search_work/passes.txt": "c071c74a35ce8ce4298bbf394cea7fca7b0d4abe30934b76dda8863ddc94ebb5",
+"state/search_work/search_log.jsonl": "9acc1e49dc027ca4e6d1d5176ad921a8ee165a0bacb65aaae927601f4fa8ba5a",
 "status.json": "6a0788f0ecb7949abf6c80400fcb6103c5fe031f588ac080823637231825807e",
 "tests/t20/results/lab-49145288415.csv": "b06a93d14065a0a8096ab7d80d5a2106c2e8a760c8de3ec6365ff466ca0bb284",
 "tests/t20/results/material-49145288415.csv": "0fbe0b8a69cdbfdc15fa197da6563396f060cba95e9f934a1876ffdf829311f2",
