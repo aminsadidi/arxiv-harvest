@@ -17,9 +17,9 @@ def get(url):
         except urllib.error.HTTPError as e:
             body = e.read()[:2000]
             if e.code == 504 and b"query_timeout" in body: raise TooBroad()   # OpenAlex stops queries over 9 s; caller splits it
-            print("retry", k, e, flush=True); time.sleep(5 * (k + 1))
+            print("retry", k, e, file=sys.stderr, flush=True); time.sleep(5 * (k + 1))
         except Exception as e:
-            print("retry", k, e, flush=True); time.sleep(5 * (k + 1))
+            print("retry", k, e, file=sys.stderr, flush=True); time.sleep(5 * (k + 1))
     raise RuntimeError(url)
 def terms_of(t):   # '(a OR "b c" OR d)' -> ['a', '"b c"', 'd']
     return [x.strip() for x in t.strip()[1:-1].split(" OR ")]
@@ -55,7 +55,7 @@ def main():
                         if cursor > 1: break   # later pages of a query that worked: keep what we have
                         if len(tl) > 1: h = len(tl) // 2; fetch(al, tl[:h]); fetch(al, tl[h:]); return
                         if len(al) > 1: h = len(al) // 2; fetch(al[:h], tl); fetch(al[h:], tl); return
-                        print("TOO BROAD", lk, al, tl, flush=True); return
+                        print("TOO BROAD", lk, al, tl, file=sys.stderr, flush=True); return
                     if cursor == 1: tot += d["meta"]["count"]
                     for w in d["results"]:
                         ax = (w.get("ids") or {}).get("arxiv")
@@ -63,7 +63,7 @@ def main():
                     cursor = cursor + 1 if len(d["results"]) == 200 else None
                     time.sleep(0.3)
             try: fetch(c["aliases"], terms_of(terms))
-            except Exception as e: print("FAILED", lk, e, flush=True); failed = True
+            except Exception as e: print("FAILED", lk, e, file=sys.stderr, flush=True); failed = True
             got, new = len(res), 0
             for aid, w in res.items():
                 if aid in seen:

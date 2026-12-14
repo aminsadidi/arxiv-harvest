@@ -17,7 +17,7 @@ def get(url):
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
                 return r.read()
         except Exception as e:
-            print("retry", k, e, flush=True); time.sleep(10 * (k + 1))
+            print("retry", k, e, file=sys.stderr, flush=True); time.sleep(10 * (k + 1))
     raise RuntimeError(url)
 def run(q, cap):
     out, start = [], 0
@@ -56,7 +56,7 @@ def main():
         try:
             res, tot = run(q, cap)
         except Exception as e:
-            print("FAILED", key, e, flush=True); continue
+            print("FAILED", key, e, file=sys.stderr, flush=True); continue
         new = 0
         for p in res:
             if p["id"] in seen:
