@@ -279,7 +279,7 @@ def extract_one(aid, paper, meta, client, model, effort, vision):
             r["arxiv_id"] = aid
             if r.get("source") == "image" and str(r.get("page", "")).strip() not in {str(n) for n in img_pages}: r["source"] = "text"
             why = V.check_row(r, idx, kind)
-            if why: rej.append({"kind": kind, "reason": why, **{k: r.get(k, "") for k in ("arxiv_id", "page", "location", "crystal", "quantity", "property", "value", "unit", "quote")}})
+            if why: rej.append({"kind": kind, "reason": why, **r})
             else: kept[kind].append(r)
     st = {"id": aid, "status": "ok", "lab": len(kept["lab"]), "material": len(kept["material"]), "rejected": len(rej),
           "tex": bool(paper["tex"]), "pdf": paper["src_from"], "images": len(img_pages)}
@@ -296,7 +296,20 @@ def write_csv(p, rows, fields):
 
 LABF = V.LABF + ["qualifier", "page_checked"]
 MATF = V.MATF + ["qualifier", "page_checked"]
-REJF = ["kind", "reason", "arxiv_id", "page", "location", "crystal", "quantity", "property", "value", "unit", "quote"]
+REJF = ["kind", "reason", "arxiv_id", "page", "location", "crystal", "quantity", "property", "value", "unit", "quote"] + \
+       [k for k in dict.fromkeys(V.LABF + V.MATF) if k not in ("arxiv_id", "page", "location", "crystal", "quantity", "property", "value", "unit", "quote")]
+# rejections the newer checks can rescue (number formats, markup in the quote, wavelengths as text); the other reasons are real
+RESCUE = re.compile(r"^(pump_um|signal_um|idler_um) not a number|^value not in quote|^quote not found|^value not a number")
+
+
+def recheck_queue(data):
+    """Papers with rescuable rejected rows, each extracted once more with the newer checks."""
+    seen = {r["id"] for r in read_jsonl(data / "state" / "recheck.jsonl")}
+    ids = []
+    for f in sorted((data / "results").glob("rejected-*.csv")):
+        for r in csv.DictReader(open(f, newline="", encoding="utf-8")):
+            if RESCUE.search(r.get("reason", "")) and r["arxiv_id"] not in seen and r["arxiv_id"] not in ids: ids.append(r["arxiv_id"])
+    return ids
 
 
 def stage_extract(data, out, ids, client, model, effort, budget_s, vision, flush_every=40):
@@ -386,6 +399,7 @@ def stage_merge(data, repo_rows):
     for kind in ("lab", "material"):
         rows = rd(data / "prior" / f"verified_{kind}.csv")
         for f in sorted(glob.glob(str(data / "results" / f"{kind}-*.csv"))): rows += rd(f)
+        twice = {r["id"] for r in read_jsonl(data / "state" / "recheck.jsonl")}
         seen, final, dup_repo = set(), [], 0
         for r in rows:
             q = r.get("quantity") or r.get("property")
@@ -393,6 +407,8 @@ def stage_merge(data, repo_rows):
             except (ValueError, KeyError): vkey = r.get("value", "")
             if kind == "lab" and (r["arxiv_id"], q, vkey) in repo_rows: dup_repo += 1; continue
             k = (r["arxiv_id"], (r.get("crystal") or "").lower(), q, r.get("component", ""), r.get("param", ""), vkey, r.get("pump_um", ""), r.get("wavelength_um", ""), r.get("temperature_c", ""), r.get("unit", ""))
+            if r["arxiv_id"] in twice:   # read twice (recheck): the same number for the same quantity is one row
+                k = (r["arxiv_id"], q, r.get("component", ""), r.get("param", ""), vkey, (r.get("unit") or "").replace(" ", ""))
             if k in seen: continue
             seen.add(k)
             flags = [x for x in (r.get("flags") or "").split(";") if x]
@@ -464,6 +480,15 @@ def main():
                 if a.limit: ids = ids[: a.limit]
                 stage_extract(data, data, ids, client, a.extract_model, a.extract_effort, budget, not a.no_vision)
                 status["remaining"] = len(build_queue(data, lab_ids)) if not a.limit else 0
+                if not status["remaining"] and not a.limit:
+                    rq = recheck_queue(data)
+                    if rq:
+                        log(f"recheck: {len(rq)} papers with rescuable rejected rows")
+                        before = len(read_jsonl(data / "state" / "done.jsonl"))
+                        stage_extract(data, data, rq, client, a.extract_model, a.extract_effort, budget, not a.no_vision)
+                        got = {r["id"] for r in read_jsonl(data / "state" / "done.jsonl")[before:]}
+                        append_jsonl(data / "state" / "recheck.jsonl", [{"id": i} for i in rq if i in got])
+                        status["remaining"] = len(recheck_queue(data))
             if a.stage in ("all", "merge") and not status["remaining"]:
                 stage_merge(data, lab_rows)
     except subq.KeysExhausted as e:
