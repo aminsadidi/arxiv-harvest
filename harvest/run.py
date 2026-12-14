@@ -129,7 +129,7 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
     sf = data / "state" / "screen.jsonl"; mf = data / "state" / "screen_miss.jsonl"
     miss = {}
     for r in read_jsonl(mf): miss[r["id"]] = miss.get(r["id"], 0) + 1
-    done = {r["id"] for r in read_jsonl(sf)} | {i for i, n in miss.items() if n >= 2}
+    done = {r["id"] for r in read_jsonl(sf)} | {i for i, n in miss.items() if n >= 3}
     todo = [p for p in meta if p["id"] not in done and (p.get("abstract") or p.get("title"))]
     log(f"screen: {len(done)} done, {len(todo)} to do")
     batches = [todo[i:i + batch] for i in range(0, len(todo), batch)]
@@ -140,7 +140,7 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
         items = "\n\n".join(f"id: {p['id']}\ntitle: {p.get('title','')}\nabstract: {(p.get('abstract') or '')[:2500]}" for p in b)
         ids = {p["id"] for p in b}
         try:
-            txt, _ = client.chat(model, [{"role": "system", "content": SCREEN_PROMPT}, {"role": "user", "content": items}], max_tokens=4000, effort=effort)
+            txt, fin = client.chat(model, [{"role": "system", "content": SCREEN_PROMPT}, {"role": "user", "content": items}], max_tokens=16000, effort=effort)
         except (subq.KeysExhausted, subq.Deadline): raise
         except Exception:
             append_jsonl(mf, [{"id": i} for i in ids]); raise
@@ -150,6 +150,7 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
                for r in res if isinstance(r, dict) and str(r.get("id", "")).strip() in ids]
         append_jsonl(sf, out)
         append_jsonl(mf, [{"id": i} for i in ids - {r["id"] for r in out}])
+        if len(out) < len(ids): log(f"screen: batch answered {len(out)}/{len(ids)} (finish={fin}, {len(txt)} chars)")
         with LOCK:
             n[0] += 1
             if n[0] % 100 == 0: log(f"screen: {n[0]}/{len(batches)} batches"); git_sync(data, "harvest: screen progress")
@@ -167,7 +168,7 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
     log(f"screen: labels {lab}"); git_sync(data, f"harvest: screen {len(rows)} papers")
     miss = {}
     for r in read_jsonl(mf): miss[r["id"]] = miss.get(r["id"], 0) + 1
-    done = {r["id"] for r in rows} | {i for i, n in miss.items() if n >= 2}
+    done = {r["id"] for r in rows} | {i for i, n in miss.items() if n >= 3}
     return all(p["id"] in done for p in meta if p.get("abstract") or p.get("title"))
 
 
