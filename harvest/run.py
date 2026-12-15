@@ -124,14 +124,14 @@ def stage_search(data, budget_s):
 
 
 # ---------------------------------------------------------------- screen
-def stage_screen(data, client, model, effort, budget_s, batch=20):
-    meta = read_jsonl(data / "state" / "papers.jsonl.gz")
-    sf = data / "state" / "screen.jsonl"; mf = data / "state" / "screen_miss.jsonl"
+def stage_screen(data, client, model, effort, budget_s, batch=20, only=None, name="screen"):
+    meta = [p for p in read_jsonl(data / "state" / "papers.jsonl.gz") if only is None or p["id"] in only]
+    sf = data / "state" / f"{name}.jsonl"; mf = data / "state" / f"{name}_miss.jsonl"
     miss = {}
     for r in read_jsonl(mf): miss[r["id"]] = miss.get(r["id"], 0) + 1
     done = {r["id"] for r in read_jsonl(sf)} | {i for i, n in miss.items() if n >= 3}
     todo = [p for p in meta if p["id"] not in done and (p.get("abstract") or p.get("title"))]
-    log(f"screen: {len(done)} done, {len(todo)} to do")
+    log(f"{name}: {len(done)} done, {len(todo)} to do")
     batches = [todo[i:i + batch] for i in range(0, len(todo), batch)]
     n = [0]
 
@@ -165,11 +165,28 @@ def stage_screen(data, client, model, effort, budget_s, batch=20):
     rows = read_jsonl(sf)
     lab = {}
     for r in rows: lab[r["label"]] = lab.get(r["label"], 0) + 1
-    log(f"screen: labels {lab}"); git_sync(data, f"harvest: screen {len(rows)} papers")
+    log(f"{name}: labels {lab}"); git_sync(data, f"harvest: {name} {len(rows)} papers")
     miss = {}
     for r in read_jsonl(mf): miss[r["id"]] = miss.get(r["id"], 0) + 1
     done = {r["id"] for r in rows} | {i for i, n in miss.items() if n >= 3}
     return all(p["id"] in done for p in meta if p.get("abstract") or p.get("title"))
+
+
+def rescreen_sample(data, n):
+    """A fixed random sample of the papers the first screen called N, screened again (second opinion, higher effort).
+    Papers it calls D/M/U join the extraction queue; the share of them estimates what the first screen missed."""
+    import random
+    neg = sorted(r["id"] for r in read_jsonl(data / "state" / "screen.jsonl") if r["label"] == "N")
+    random.Random(42).shuffle(neg)
+    return set(neg if n <= 0 else neg[:n])
+
+
+def rescreen_report(data, sample):
+    rows = [r for r in read_jsonl(data / "state" / "rescreen.jsonl") if r["id"] in sample]
+    lab = {}
+    for r in rows: lab[r["label"]] = lab.get(r["label"], 0) + 1
+    pos = sum(v for k, v in lab.items() if k in "DMU")
+    log(f"rescreen: {len(rows)}/{len(sample)} answered, labels {lab}, now positive {pos} ({100 * pos / max(1, len(rows)):.1f}%)")
 
 
 # ---------------------------------------------------------------- queue
@@ -179,21 +196,17 @@ def build_queue(data, repo_lab_ids):
     EXTRA = ["PPKTP", "PPLN", "PPSLT", "BIBO", "LiInS2", "TFLN", "thin-film lithium niobate", "lithium niobate", "KTP", "BBO", "LBO", "ZGP", "OP-GaAs", "OP-GaP"]
     RX = re.compile(r"(?<![A-Za-z0-9])(" + "|".join(re.escape(a) for a in alias + EXTRA) + r")(?![a-z0-9])", re.I)
     AMBIG = {"CDA", "CSP", "CBO", "CTA", "LCB", "YAB", "GMO", "ABF", "HGS", "RTA", "KDA", "SLT", "ADP", "RDP", "LGT", "BGO", "KABO", "CMTC", "LUAB", "NLBO", "CBBF", "RBBF", "BEO"}
-    SEMI = {"GAAS", "GALLIUM ARSENIDE", "GAP", "GALLIUM PHOSPHIDE", "ZNSE", "ZINC SELENIDE", "ZNO", "ZINC OXIDE", "GAN", "GALLIUM NITRIDE", "ALN", "ALUMINUM NITRIDE",
-            "ALUMINIUM NITRIDE", "SIC", "SILICON CARBIDE", "4H-SIC", "6H-SIC", "INP", "INDIUM PHOSPHIDE", "INAS", "INDIUM ARSENIDE", "INSB", "INDIUM ANTIMONIDE", "CDTE",
-            "CADMIUM TELLURIDE", "CDS", "CADMIUM SULFIDE", "CDSE", "CADMIUM SELENIDE", "ZNS", "ZINC SULFIDE", "ZNTE", "ZINC TELLURIDE", "BATIO3", "BARIUM TITANATE",
-            "PBTIO3", "LEAD TITANATE", "CUCL", "HGS", "BEO", "GASE", "GALLIUM SELENIDE", "TE", "SE"}
-    NLO = re.compile(r"nonlinear|second[- ]harmonic|phase[- ]match|refractive ind|sellmeier|thermo-?optic|two-photon|parametric|frequency conversion|terahertz generation|optical rectification|electro-?optic", re.I)
     meta = {p["id"]: p for p in read_jsonl(data / "state" / "papers.jsonl.gz")}
     scr = {r["id"]: r for r in read_jsonl(data / "state" / "screen.jsonl") if r["label"] in ("D", "M", "U")}
+    for r in read_jsonl(data / "state" / "rescreen.jsonl"):
+        if r["label"] in ("D", "M", "U") and r["id"] not in scr: scr[r["id"]] = r
     done = done_ids(data) | repo_lab_ids
 
     def site(i):
         m = meta.get(i, {})
         hits = {h.upper() for h in RX.findall(scr[i].get("crystals", "") + " " + m.get("title", "") + " " + (m.get("abstract") or ""))} - AMBIG
         if not hits: return True   # no listed crystal in title/abstract: the full text often names it (OpenAlex found most of these by full text)
-        if hits <= SEMI: return bool(NLO.search(m.get("title", ""))) and "thin film" not in m.get("title", "").lower()
-        return True
+        return True   # semiconductor-only papers are included too (they were left out until 2026-12-15)
     ids = [i for i in scr if i not in done and site(i)]
     ids.sort(key=lambda i: ({"D": 0, "M": 1, "U": 2}[scr[i]["label"]], -(meta.get(i, {}).get("year") or 0)))
     return ids
@@ -451,6 +464,8 @@ def main():
     ap.add_argument("--extract-model", default=os.environ.get("EXTRACT_MODEL", "subq-savant-1.4"))
     ap.add_argument("--extract-effort", default=os.environ.get("EXTRACT_EFFORT", "medium"))
     ap.add_argument("--no-vision", action="store_true")
+    ap.add_argument("--rescreen-n", type=int, default=int(os.environ.get("RESCREEN_N", "1000")), help="N-labelled papers to screen again; 0 = all, -1 = none")
+    ap.add_argument("--rescreen-effort", default=os.environ.get("RESCREEN_EFFORT", "medium"))
     a = ap.parse_args()
     data = Path(a.data); data.mkdir(parents=True, exist_ok=True); budget = a.budget_min * 60
     status = {"remaining": 0, "stage": a.stage, "keys_exhausted": False}
@@ -474,6 +489,11 @@ def main():
             if a.stage in ("all", "screen") and not status["remaining"]:
                 client = subq.Client(); client.deadline = deadline
                 if not stage_screen(data, client, a.screen_model, a.screen_effort, budget): status["remaining"] = 1
+            if a.stage in ("all", "screen") and not status["remaining"] and a.rescreen_n >= 0:
+                if not client: client = subq.Client(); client.deadline = deadline
+                sample = rescreen_sample(data, a.rescreen_n)
+                if not stage_screen(data, client, a.screen_model, a.rescreen_effort, budget, only=sample, name="rescreen"): status["remaining"] = 1
+                rescreen_report(data, sample)
             if a.stage in ("all", "extract") and not status["remaining"]:
                 if not client: client = subq.Client(); client.deadline = deadline
                 ids = build_queue(data, lab_ids)
