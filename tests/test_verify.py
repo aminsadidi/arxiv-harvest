@@ -46,3 +46,13 @@ class CheckRow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_qualifier_latex_tie():
+    from harvest.verify import qualifier
+    assert qualifier("9.6~nm ($e$), 15.5~nm ($o$)") == ""
+    assert qualifier("shown in Fig.~3 is 5 nm") == ""
+    assert qualifier("T\\approx 57.5~^{\\circ}C") == "approx"
+    assert qualifier("~5 nm wide") == "approx"
+    assert qualifier("$\\sim$ 42.6\\%") == "approx"
+    assert qualifier("more than 10 W") == "lower_bound"

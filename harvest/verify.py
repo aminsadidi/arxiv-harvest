@@ -110,14 +110,21 @@ def check(r, papers, kind):
             if per is not None and not (0.2 <= per <= 1000): return "period out of range"
         except ValueError:
             r["note"] = (r.get("note") or "") + f" [period as printed: {r.get('period_um')}]"; r["period_um"] = ""
-    ql = norm(quote)
-    if re.search(r"(above|over|more than|exceed\w*|at least|>|≥|in excess of|up to|as high as)\s*\$?\s*[\d~]", ql) or re.search(r"(greater|higher) than", ql): r["qualifier"] = "lower_bound"
-    elif re.search(r"(below|less than|at most|<|≤|as low as)\s*\$?\s*\d", ql): r["qualifier"] = "upper_bound"
-    elif re.search(r"~|≈|∼|\\sim|\\approx|approx|about|around|roughly|nearly|of the order|estimated", ql): r["qualifier"] = "approx"
-    else: r["qualifier"] = ""
+    r["qualifier"] = qualifier(quote)
     if q == "spectral_purity" and "%" in (r.get("unit") or "") and not (0 <= v <= 100.0001): return "out of physical range"
     r["arxiv_id"] = aid
     return None
+
+
+def qualifier(quote):
+    """approx / lower_bound / upper_bound / "" from the wording of the quote. A LaTeX tie (9.6~nm, Fig.~3) is a space, not "about"."""
+    ql = norm(quote)
+    ql = re.sub(r"(?<=[\d}$])\s*~\s*(?=[A-Za-z\\$%°(])", " ", ql)
+    ql = re.sub(r"(?<=[A-Za-z.])~(?=[\dA-Z\\])", " ", ql)
+    if re.search(r"(above|over|more than|exceed\w*|at least|>|≥|in excess of|up to|as high as)\s*\$?\s*[\d~]", ql) or re.search(r"(greater|higher) than", ql): return "lower_bound"
+    if re.search(r"(below|less than|at most|<|≤|as low as)\s*\$?\s*\d", ql): return "upper_bound"
+    if re.search(r"~|≈|∼|\\sim|\\approx|approx|about|around|roughly|nearly|of the order|estimated", ql): return "approx"
+    return ""
 
 
 def paper_index(paper):

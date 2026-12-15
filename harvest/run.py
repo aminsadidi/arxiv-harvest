@@ -426,7 +426,8 @@ def stage_merge(data, repo_rows):
                 k = (r["arxiv_id"], q, vkey)
             if k in seen: continue
             seen.add(k)
-            flags = [x for x in (r.get("flags") or "").split(";") if x]
+            if r.get("quote") and r.get("page_checked") != "image": r["qualifier"] = V.qualifier(r["quote"])   # recomputed with the current rule
+            flags = [x for x in (r.get("flags") or "").split(";") if x and x not in ("approx", "lower_bound", "upper_bound")]
             if WG.search(r.get("crystal") or "") and "integrated" not in flags: flags.append("integrated")
             if r.get("qualifier") and r["qualifier"] not in flags: flags.append(r["qualifier"])
             if DER.search((r.get("note") or "") + " " + (r.get("conditions") or "")) and "check_note" not in flags: flags.append("check_note")
