@@ -28,6 +28,23 @@ For EVERY row, read the page it cites and the pages before and after it, and che
 11. Qualifier: "~", "about", "more than", "less than" -> qualifier approx / lower_bound / upper_bound.
 12. A number read only from a FIGURE (a plot, not printed text): verdict needs_human, say which figure.
 
+Each row names the "calculator" it will referee. The number must be THAT physical quantity of the BULK CRYSTAL, or it is
+WRONG_QUANTITY (rejected):
+- spectral_acceptance: the phase-matching acceptance width (how far the input wavelength can move before SHG/SFG/DFG/SPDC
+  efficiency drops), from a wavelength/frequency tuning curve of THIS crystal. NOT the spectrum of generated light (pulse
+  spectrum, supercontinuum, dispersive wave, soliton), NOT a laser/cavity linewidth, filter width, coincidence-peak width or
+  photon bandwidth set by a cavity or filter. The bare spectral width of SPDC photons from a single-pass bulk crystal with no
+  filter counts only when the paper ties it to the phase matching.
+- temp_acceptance / angle acceptance: width of the efficiency-vs-temperature (or vs-angle) curve. NOT a tuning range or oven
+  stability.
+- angle: the measured phase-matching angle. NOT the cut angle the crystal was ordered with (NOT_MEASURED), unless the
+  paper says the measured angle equals it.
+- index / group index / dn/dT / Sellmeier: the MATERIAL value. An effective index of a waveguide or resonator mode is
+  WRONG_QUANTITY; a thin-film material index is downgraded INTEGRATED.
+A width that is not FWHM (e.g. -20 dB, 1/e^2, full range) for an acceptance calculator: downgraded FWHM_DEFINITION unless the
+paper also prints the FWHM for the same curve (then corrected to the FWHM). For an acceptance width "verified" means it IS a FWHM
+of the efficiency curve, or a HWHM/1/e^2 width clearly labelled in fwhm_definition.
+
 Do NOT check numbers against Sellmeier equations, calculators or your memory of literature values: this data must stay an
 independent referee. A physical-sense check may only ADD a note (e.g. angle 95 deg, negative width), never decide a verdict.
 

@@ -34,7 +34,7 @@ def append_jsonl(p, rows):
 
 
 def message(paper, rows):
-    show = ["row_id", "kind", "crystal", "quantity", "property", "component", "param", "value", "unit", "uncertainty", "qualifier",
+    show = ["row_id", "kind", "calculator", "crystal", "quantity", "property", "component", "param", "value", "unit", "uncertainty", "qualifier",
             "process", "type", "pump_um", "signal_um", "idler_um", "period_um", "order", "length_mm", "wavelength_um", "temperature_c",
             "conditions", "page", "location", "quote", "note", "formula", "method"]
     rl = [{k: r[k] for k in show if r.get(k)} for r in rows]
