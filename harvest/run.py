@@ -464,7 +464,7 @@ def main():
     ap.add_argument("--extract-model", default=os.environ.get("EXTRACT_MODEL", "subq-savant-1.4"))
     ap.add_argument("--extract-effort", default=os.environ.get("EXTRACT_EFFORT", "medium"))
     ap.add_argument("--no-vision", action="store_true")
-    ap.add_argument("--rescreen-n", type=int, default=int(os.environ.get("RESCREEN_N", "1000")), help="N-labelled papers to screen again; 0 = all, -1 = none")
+    ap.add_argument("--rescreen-n", type=int, default=int(os.environ.get("RESCREEN_N", "0")), help="N-labelled papers to screen again; 0 = all, -1 = none")
     ap.add_argument("--rescreen-effort", default=os.environ.get("RESCREEN_EFFORT", "medium"))
     a = ap.parse_args()
     data = Path(a.data); data.mkdir(parents=True, exist_ok=True); budget = a.budget_min * 60
