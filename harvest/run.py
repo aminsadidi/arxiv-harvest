@@ -421,7 +421,9 @@ def stage_merge(data, repo_rows):
             if kind == "lab" and (r["arxiv_id"], q, vkey) in repo_rows: dup_repo += 1; continue
             k = (r["arxiv_id"], (r.get("crystal") or "").lower(), q, r.get("component", ""), r.get("param", ""), vkey, r.get("pump_um", ""), r.get("wavelength_um", ""), r.get("temperature_c", ""), r.get("unit", ""))
             if r["arxiv_id"] in twice:   # read twice (recheck): the same number for the same quantity is one row
-                k = (r["arxiv_id"], q, r.get("component", ""), r.get("param", ""), vkey, (r.get("unit") or "").replace(" ", ""))
+                # the two reads label the same number differently (crystal text, component, param, unit spelling such as %/W vs % W−1),
+                # so a paper read twice keeps one row per quantity and value
+                k = (r["arxiv_id"], q, vkey)
             if k in seen: continue
             seen.add(k)
             flags = [x for x in (r.get("flags") or "").split(";") if x]
