@@ -513,6 +513,13 @@ def main():
                         status["remaining"] = len(recheck_queue(data))
             if a.stage in ("all", "merge") and not status["remaining"]:
                 stage_merge(data, lab_rows)
+            # data verification (plan step 2): runs once DATA/verify/tier1.csv is in the data
+            if a.stage == "all" and not status["remaining"] and (data / "verify" / "tier1.csv").exists():
+                from . import verify_rows
+                if not client: client = subq.Client(); client.deadline = deadline
+                if not verify_rows.stage_verify(data, client, a.extract_model, os.environ.get("VERIFY_EFFORT", "high"), budget, T0, log, git_sync):
+                    status["remaining"] = 1
+                save_usage(data, client)
     except subq.KeysExhausted as e:
         log("STOP:", e); status["keys_exhausted"] = True
     (data / "status.json").write_text(json.dumps(status))

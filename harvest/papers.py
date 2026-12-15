@@ -44,17 +44,22 @@ def _get(url, tries=4):
 
 def gcs_pdf(aid):
     """Latest version of the PDF from gs://arxiv-dataset, or None."""
+    return gcs_pdf_named(aid)[0]
+
+
+def gcs_pdf_named(aid):
+    """(pdf bytes or None, version such as "v3" or "")."""
     if "/" in aid:   # old style: quant-ph/0001001 -> arxiv/quant-ph/pdf/0001/0001001vN.pdf
         arch, num = aid.split("/", 1); prefix = f"arxiv/{arch}/pdf/{num[:4]}/{num}v"
     else:
         prefix = f"arxiv/arxiv/pdf/{aid.split('.')[0]}/{aid}v"
     lst = _get(f"{GCS}/storage/v1/b/arxiv-dataset/o?" + urllib.parse.urlencode({"prefix": prefix, "fields": "items(name)"}))
-    if not lst: return None
+    if not lst: return None, ""
     names = [i["name"] for i in json.loads(lst).get("items", []) if i["name"].endswith(".pdf")]
-    if not names: return None
+    if not names: return None, ""
     name = max(names, key=lambda n: int(re.search(r"v(\d+)\.pdf$", n).group(1)))
     b = _get(f"{GCS}/arxiv-dataset/{urllib.parse.quote(name)}")
-    return b if b and b[:4] == b"%PDF" else None
+    return (b, re.search(r"(v\d+)\.pdf$", name).group(1)) if b and b[:4] == b"%PDF" else (None, "")
 
 
 def pdf_pages(b):
@@ -115,7 +120,7 @@ def clean_tex(tex):
 
 def get_paper(aid, limiter, want_tex=True):
     """-> {id, pages, tex, tables, pdf(bytes or None), src_from}"""
-    pdf = gcs_pdf(aid); src_from = "gcs" if pdf else ""
+    pdf, version = gcs_pdf_named(aid); src_from = "gcs" if pdf else ""
     tex = ""
     if want_tex:
         src = limiter.get(f"https://arxiv.org/e-print/{aid}")
@@ -131,4 +136,5 @@ def get_paper(aid, limiter, want_tex=True):
     if pdf:
         try: pages = pdf_pages(pdf)
         except Exception: pages = []
-    return {"id": aid, "pages": pages, "tex": tex, "tables": tables(tex) if tex else [], "pdf": pdf, "src_from": src_from}
+    return {"id": aid, "pages": pages, "tex": tex, "tables": tables(tex) if tex else [], "pdf": pdf, "src_from": src_from,
+            "version": version or "latest"}   # arXiv serves the latest version; GCS names it
