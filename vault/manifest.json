@@ -38,7 +38,7 @@
 "tests/t20m/state/done.jsonl": "c67b052882255ca0bb3470ad14e475f53cdfbb88fef3167480d4005cf86287e2",
 "tests/t20m/state/test_summary.json": "8c7aeada3136a7c152e3885d45b834e1eb0ea2a1958b0071882f842ccc3dfc20",
 "tests/t20m/state/usage.json": "99337835fbbb2ae44b4b5acc1e4cde739ea0a8c6e5ea66db4ce108d4c8f8bcd9",
-"verify/done.jsonl": "5e18460f3983f3ece16e3b2cd1f9a99e2121417dbfc862238052e89aef31dbdf",
-"verify/results.jsonl": "c16bb73d5188374dfcd8a838e0adb8e2261f12a0a55d92e6691b37b3445409eb",
+"verify/done.jsonl": "fcf98e076708f110861d5df2196b5ff173f721ff049496aaad6f682de2446b01",
+"verify/results.jsonl": "dbde8bda43d1f34b27a2bde1d4dc3f6fa5ffcf07624d5b5749f962430e02f85b",
 "verify/tier1.csv": "c4a585f19e4bb226fb194b3b923ca6978ee7aba6d46d5f7ce2771ce8152e2b4e"
 }
