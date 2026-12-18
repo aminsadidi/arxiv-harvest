@@ -99,8 +99,17 @@ jobs:
           python -m harvest.vault unpack datarepo/vault work/harvest
           python -m harvest.vault escrow datarepo/vault
 
+      - name: Export (re-encrypt everything for the export key, commit to the data branch)
+        if: steps.m.outputs.test == 'export'
+        env:
+          BR: ${{ vars.DATA_BRANCH || 'harvest-data' }}
+        run: |
+          pip install -q cryptography
+          python -m harvest.export work/harvest datarepo/export/harvest-export.bin
+          cd datarepo && git add export && git commit -qm "export (encrypted)" && git push -q origin "HEAD:$BR"
+
       - name: Harvest
-        if: steps.m.outputs.test != 'keys'
+        if: steps.m.outputs.test != 'keys' && steps.m.outputs.test != 'export'
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           DATA_BRANCH: ${{ vars.DATA_BRANCH || 'harvest-data' }}
