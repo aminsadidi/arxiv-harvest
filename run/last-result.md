@@ -1,4 +1,4 @@
-run 49511998235 (2026-12-15T10:22:19Z) test='' job=success
+run 50310338457 (2026-12-18T14:10:15Z) test='export' job=success
 
 status: {"remaining": 0, "stage": "all", "keys_exhausted": false}
 state/done.jsonl: papers 3184, ok 3181, lab rows 3263, material rows 1355, rejected 866, failed 3
